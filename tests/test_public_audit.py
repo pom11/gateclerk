@@ -41,11 +41,11 @@ _LEGACY_F = "bdb01c" + "50"
 _RUN_APP = "a.run" + ".app"
 _CF_NET = "cloudfunctions" + ".net"
 _CO_AUTH = "co-authored" + "-by:"
-_GEN_CLAUDE = "generated with " + "claude"
+_AI_NAME = "cl" + "aude"
 
 FORBIDDEN_TOKEN_RE = re.compile(
     rf"(?i)(?:{_LEGACY_A}|{_LEGACY_B}|{_LEGACY_C}|{_LEGACY_D}|{_LEGACY_E}|{_LEGACY_F}"
-    rf"|{re.escape(_RUN_APP)}|{re.escape(_CF_NET)}|{_CO_AUTH}|{_GEN_CLAUDE})"
+    rf"|{re.escape(_RUN_APP)}|{re.escape(_CF_NET)}|{_CO_AUTH}|{_AI_NAME})"
 )
 
 
