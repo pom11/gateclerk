@@ -28,6 +28,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4.4.0
 
+      - name: AI-name guard (PR title, body and commit messages)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=200 origin "$BASE_SHA" "$HEAD_SHA"
+          python3 - <<'PY'
+          import json, os, re, subprocess, sys
+          pat = re.compile("cl" + "aude", re.I)
+          pr = json.load(open(os.environ["GITHUB_EVENT_PATH"]))["pull_request"]
+          log = subprocess.check_output(["git", "log", "--format=%H%n%B", f"{os.environ['BASE_SHA']}..{os.environ['HEAD_SHA']}"], text=True)
+          bad = [k for k, v in (("PR title", pr.get("title") or ""), ("PR body", pr.get("body") or ""), ("commit messages", log)) if pat.search(v)]
+          if bad:
+              print("AI-assistant name in: " + ", ".join(bad) + " (public repo: write 'the reviewer')")
+              sys.exit(1)
+          PY
       - name: Install uv
         uses: astral-sh/setup-uv@v10.3.0
         with:
