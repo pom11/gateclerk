@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+
 from fakedevice import BASE_URL, FakeDevice
 from gateclerk.agent_loop import DeviceLoop, _primary_card
 from gateclerk.agent_push import device_users_line
