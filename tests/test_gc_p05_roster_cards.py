@@ -18,7 +18,9 @@ Proof layers, each named after the rule it locks:
   `CardInfo/Search` requests (the ~190-use nonce budget, docs/internal/OBSERVED.md, is why the
   roster is hourly and why a second walk has to be earned);
 * the primary-card rule is pinned by the card: numeric cards compare numerically,
-  everything else as text, lowest wins.
+  everything else as text, lowest wins;
+* the roster outlives the card walk: a box that REFUSES `CardInfo/Search` still gets
+  its roster pushed, with `cardNo` null for everyone (the join is optional data).
 """
 
 from __future__ import annotations
@@ -28,6 +30,8 @@ import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+import httpx
 
 from fakedevice import BASE_URL, FakeDevice
 from gateclerk.agent_loop import DeviceLoop, _primary_card
@@ -329,3 +333,52 @@ def test_password_stays_stripped_and_no_card_number_reaches_a_warning() -> None:
     assert body["users"][0]["cardNo"] == "1001"
     assert "password" not in json.dumps(body)
     assert not any("1001" in w or "fake" in w for w in warnings)
+
+
+def test_refused_card_walk_still_pushes_the_roster_with_nulls() -> None:
+    """A box that REFUSES `CardInfo/Search` keeps its roster (t_5166d1c5).
+
+    The join is optional data on this line: card numbers exist to fill one BC column,
+    and no reading of them is worth withholding the user list the ingest asked for. So
+    when the walk earns a device refusal (`statusCode=4` on HTTP 403 — the generic
+    `IsapiError` arm of `envelope_to_error`), the roster goes out with `cardNo` null for
+    everyone and exactly ONE warning names the exception class — never a card number,
+    which is why the message is class-and-rule only rather than the device text.
+    """
+    device = FakeDevice(password=PASSWORD)
+    device.seed_enrollment(
+        users=[user_row("1", cards=1), user_row("2", cards=1), user_row("3", cards=0)],
+        cards=[card_row("1", "1001"), card_row("2", "1002")],
+    )
+    # REPLACE, not add: the enrollment store serves CardInfo/Search by default, so the
+    # refusal has to displace the seeded answer (`add` would queue behind it and never
+    # fire — tests/test_p2_03_scheduler's reset-not-add trap).
+    device.reset(
+        "POST",
+        CARD_SEARCH_PATH,
+        httpx.Response(
+            403,
+            json={
+                "statusCode": 4,
+                "statusString": "Device Error",
+                "subStatusCode": "operationNotSupport",
+            },
+        ),
+    )
+
+    warnings: list[str] = []
+    sent: list[tuple[str, str]] = []
+    loop = roster_loop(device, warn=warnings.append, push_to=INGEST_TARGET, sent=sent)
+
+    result = loop.push_device_users()
+
+    assert result is not None and result.ok is True and result.users == 3
+    body = json.loads(sent[0][1])
+    assert [u["cardNo"] for u in body["users"]] == [None, None, None]
+    # The walk was genuinely attempted and genuinely refused — the fake's ledger, not
+    # a mock counting itself, proves the tolerance arm was reached.
+    assert device.requests_to("POST", CARD_SEARCH_PATH) >= 1
+    assert len(warnings) == 1 and "IsapiError" in warnings[0]
+    # Masking rule of `users import`, taken strictly: a refusal warning carries no
+    # card value at all, so the two seeded numbers must appear in no warning.
+    assert not any("1001" in w or "1002" in w for w in warnings)

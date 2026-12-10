@@ -964,10 +964,19 @@ class DeviceLoop:
         `cardNo` — the key `agent_push._roster_user` already reads — and nothing else is
         added: the four-key wire shape (`employee_no`, `name`, `cardNo`, `hasFace`) and the
         password strip stay exactly as they were, and a card number never reaches a log.
+
+        A refusal of the walk is not a refusal of the roster (t_5166d1c5): card numbers
+        fill one BC column, and no reading of them is worth withholding the user list.
+        When the walk raises a device error — a 403 refusal is the proved shape — the
+        roster continues UNJOINED (`cardNo` null, today's honest answer), warned once
+        with the exception class and nothing else. Paging protocol faults
+        (`SearchProtocolError`, `SearchRunawayError`) are deliberately NOT caught: they
+        say our walk is broken, not the device, and a roster built on a broken walk is
+        a bug to surface, not data to degrade.
         """
         if self._roster is not None:
             return list(self._roster())
-        from gateclerk.paging import PagingLimits, card_info_search, iter_users
+        from gateclerk.paging import PagingLimits, iter_users
         from gateclerk.pipeline import user_record_from_device
 
         limits = self._limits or (
@@ -978,29 +987,44 @@ class DeviceLoop:
             user_record_from_device(raw) for raw in iter_users(reader, limits=limits)
         ]
         if any(_card_count(user) > 0 for user in users):
-            cards_reader = _search_reader(self.client, "card_info_search")
-            by_employee: dict[str, list[str]] = {}
-            for card in card_info_search(cards_reader, limits=limits).collect({}):
-                employee = card.get("employeeNo", card.get("employeeNoString"))
-                number = card.get("cardNo")
-                # A missing or blank number is skipped rather than rostered: the device
-                # row names no card, and `str(None)`/`""` must never become a "card
-                # number". `_primary_card` ignores blanks anyway, so dropping them here
-                # also means one malformed row cannot end the walk with an empty-min
-                # ValueError.
-                if employee is None or number is None or not str(number).strip():
-                    continue
-                by_employee.setdefault(str(employee).strip(), []).append(str(number))
-            users = [
-                replace(
-                    user,
-                    raw={**user.raw, "cardNo": _primary_card(by_employee[user.employee_no])},
+            try:
+                users = self._join_primary_cards(users, limits=limits)
+            except IsapiError as exc:
+                self._warn(
+                    f"warning: CardInfo/Search refused ({type(exc).__name__}); "
+                    "this roster carries no card numbers"
                 )
-                if by_employee.get(user.employee_no)
-                else user
-                for user in users
-            ]
         return users
+
+    def _join_primary_cards(self, users: list[Any], *, limits: PagingLimits) -> list[Any]:
+        """One `CardInfo/Search` walk, joined onto `users` by `employeeNo`.
+
+        Returns a NEW list; the caller keeps its unjoined `users` when this raises,
+        which is the whole tolerance story of `_read_roster`'s except arm. A row whose
+        number is missing or blank is skipped rather than rostered: the device row
+        names no card, and `str(None)`/`""` must never become a "card number" — and
+        dropping them here also means one malformed row cannot end the walk with an
+        empty-min `ValueError` from `_primary_card`.
+        """
+        from gateclerk.paging import card_info_search
+
+        cards_reader = _search_reader(self.client, "card_info_search")
+        by_employee: dict[str, list[str]] = {}
+        for card in card_info_search(cards_reader, limits=limits).collect({}):
+            employee = card.get("employeeNo", card.get("employeeNoString"))
+            number = card.get("cardNo")
+            if employee is None or number is None or not str(number).strip():
+                continue
+            by_employee.setdefault(str(employee).strip(), []).append(str(number))
+        return [
+            replace(
+                user,
+                raw={**user.raw, "cardNo": _primary_card(by_employee[user.employee_no])},
+            )
+            if by_employee.get(user.employee_no)
+            else user
+            for user in users
+        ]
 
     # --- internals ----------------------------------------------------------------------
 
