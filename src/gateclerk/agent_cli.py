@@ -61,6 +61,7 @@ import fcntl
 import json
 import os
 import random
+import signal
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -133,6 +134,10 @@ POLLER_LOCK_SUFFIX = ".lock"
 #: not grow an import edge onto the status screen that reads it). Per site, never global:
 #: one site can be running while its neighbour is not.
 AGENT_PIDFILE_NAME = "agent.pid"
+#: How finely the default between-ticks sleep checks the stop flag (seconds). 0.25 keeps
+#: `systemctl stop` comfortably inside the unit's `TimeoutStopSec=30` even at the default
+#: 300 s cadence: the loop notices a stop within one slice, then drains and closes.
+_STOP_SLEEP_SLICE_S = 0.25
 #: systemd exposes `LoadCredential=<name>:<path>` as this env var pointing at a dir of files.
 CREDENTIALS_DIRECTORY_ENV = "CREDENTIALS_DIRECTORY"
 
@@ -575,9 +580,15 @@ class SiteRunReport:
     circuit_open: tuple[str, ...] = ()
     #: An unacked park or an open circuit somewhere on the site: `agent run --once` maps this
     #: onto exit 3 (a smoke test of a site that needs a human must not report success). The
-    #: continuous unit form never reaches the mapping — `run()` does not return — so a park
-    #: cannot become a `Restart=always` crash loop.
+    #: continuous unit form used to never reach the mapping — `run()` did not return — so a
+    #: park cannot become a `Restart=always` crash loop. A signal-stopped loop DOES return
+    #: now, and `agent run` maps that onto exit 0 before any needs_human check: a stop the
+    #: operator asked for is not a failure the operator should have to branch on.
     needs_human: bool = False
+    #: The stop signal that ended the loop (`SIGTERM`/`SIGINT`), None for a run that
+    #: finished on its own (`--once`, `--max-ticks`). Set only by the loop's own
+    #: `request_stop` path; `agent run` renders it as a plain report and exits 0.
+    stopped_by_signal: str | None = None
 
     @property
     def pushed(self) -> int:
@@ -592,7 +603,7 @@ class SiteRunReport:
         return sum(report.dead_lettered for report in self.tick_reports)
 
     def as_dict(self) -> dict[str, Any]:
-        return {
+        payload = {
             "site": self.site,
             "db_path": self.db_path,
             "ticks": self.ticks,
@@ -609,6 +620,11 @@ class SiteRunReport:
             "push_failed": self.push_failed,
             "dead_lettered": self.dead_lettered,
         }
+        # Absent unless a stop signal ended the loop: the table columns derive from this
+        # dict's key order, and a run that was never stopped must not grow a column.
+        if self.stopped_by_signal is not None:
+            payload["stopped"] = self.stopped_by_signal
+        return payload
 
 
 # --- the agent: one site, its devices, the gate, the pusher ---------------------------------
@@ -726,6 +742,10 @@ class SiteAgent:
         #: the lock's: written inside the lock's `try`, cleared by `close()` only if the
         #: content still names us.
         self._pidfile: Path | None = None
+        #: The stop signal that ended (or will end) the loop, set by `request_stop` — the
+        #: signal NAME (`SIGTERM`/`SIGINT`), never a number: it goes into a report and a
+        #: journald line, where names are what an operator greps for.
+        self._stop_signal: str | None = None
 
     # --- one pass -------------------------------------------------------------------------
 
@@ -872,7 +892,7 @@ class SiteAgent:
         if self._poller_lock is None:
             self._poller_lock = acquire_poller_lock(Path(self._db_path).parent, self.site.name)
         reports: list[SiteTickReport] = []
-        sleep = self._sleep if self._sleep is not None else time.sleep
+        sleep = self._sleep if self._sleep is not None else self._stoppable_sleep
         ticks = 0
         try:
             # GC-P11: `gateclerk status` reads `<state root>/agent.pid` for its agent line,
@@ -884,28 +904,46 @@ class SiteAgent:
             # agent state unknown" (status_cli's WARN branch), never as a false alive.
             self._pidfile = Path(self._db_path).parent / AGENT_PIDFILE_NAME
             self._pidfile.write_text(f"{os.getpid()}\n", encoding="utf-8")
+            stop_handlers = self._install_stop_handlers()
             try:
-                while max_ticks is None or ticks < max_ticks:
-                    self._cycle_started = time.monotonic()
-                    reports.append(self.tick())
-                    ticks += 1
-                    if once or (max_ticks is not None and ticks >= max_ticks):
-                        break
-                    sleep(self._cycle_delay())
-            except BaseException:
-                # A raise here is a BUG, not a device failure (`tick()` absorbs those). The
-                # counters go out before the traceback so journald keeps them, and
-                # `Restart=always` brings the process back.
-                _abort_line(
-                    f"agent run aborted site={self.site.name} after {ticks} tick(s); "
-                    f"counters={self.policy.counters}"
-                )
-                raise
+                try:
+                    while max_ticks is None or ticks < max_ticks:
+                        self._cycle_started = time.monotonic()
+                        reports.append(self.tick())
+                        ticks += 1
+                        if once or (max_ticks is not None and ticks >= max_ticks):
+                            break
+                        sleep(self._cycle_delay())
+                        if self._stop_signal is not None:
+                            break
+                except KeyboardInterrupt:
+                    # Reachable only when the host replaced our SIGINT handler (signal.signal
+                    # refuses off the main thread) — an embedded driver's Ctrl-C. It means the
+                    # same thing as our SIGINT, so it takes the same path.
+                    self._note_stop_signal(signal.Signals.SIGINT)
+                except BaseException:
+                    # A raise here is a BUG, not a device failure (`tick()` absorbs those). The
+                    # counters go out before the traceback so journald keeps them, and
+                    # `Restart=always` brings the process back.
+                    _abort_line(
+                        f"agent run aborted site={self.site.name} after {ticks} tick(s); "
+                        f"counters={self.policy.counters}"
+                    )
+                    raise
+            finally:
+                self._restore_stop_handlers(stop_handlers)
         finally:
             # Runs after that `except` re-raises: the lock goes back even on a bug trace,
             # so the process `Restart=always` starts next can take it (R7's restart path).
             release_poller_lock(self._poller_lock)
             self._poller_lock = None
+        if self._stop_signal is not None:
+            # The journald line the unit's lifecycle comment has always promised: the stop
+            # is an event, not silence. Integers and labels only, like `_abort_line`.
+            _stop_line(
+                f"agent stopping site={self.site.name} after {ticks} tick(s): "
+                f"{self._stop_signal} received; releasing site lock, then closing clients"
+            )
         return SiteRunReport(
             site=self.site.name,
             db_path=self._db_path,
@@ -916,7 +954,70 @@ class SiteAgent:
             parked=self.parked_keys(),
             circuit_open=self.open_circuits(),
             needs_human=self.needs_human(),
+            stopped_by_signal=self._stop_signal,
         )
+
+    # --- clean stop: the cue the unit file names at its lifecycle section -------------------
+
+    def request_stop(self, signum: int = 0, frame: Any = None) -> None:
+        """SIGTERM/SIGINT handler — and the direct-call entry — for a clean stop.
+
+        ONLY sets a flag. Raising from the handler could cut a committed write
+        mid-transaction; a flag + the sliced default sleep turns notice latency into
+        `_STOP_SLEEP_SLICE_S` with no transaction risk at all. First signal wins the NAME
+        (it is what the report and the stderr line carry); later ones are no-ops, which
+        also makes a double Ctrl-C harmless.
+        """
+        self._note_stop_signal(signal.Signals(signum) if signum else None)
+
+    def _note_stop_signal(self, sig: signal.Signals | None) -> None:
+        if self._stop_signal is None:
+            self._stop_signal = sig.name if sig is not None else "STOP"
+
+    def _install_stop_handlers(self) -> dict[int, Any] | None:
+        """Own SIGTERM/SIGINT for the loop's lifetime; return the previous handlers.
+
+        The promise lives in `deploy/gateclerk-agent@.service`: "SIGTERM is the loop's cue
+        to close the client and the db", with `TimeoutStopSec=30` — the 30 s is only
+        winnable if the loop WAKES, which is the sliced `_stoppable_sleep` below. Returns
+        None (no-op) when this thread cannot take signals — `signal.signal` refuses off the
+        main thread, and an embedded caller's host keeps its own dispositions, exactly as
+        before this existed. A direct `request_stop()` still works for that caller.
+        """
+        previous: dict[int, Any] = {}
+        try:
+            for sig in (signal.SIGTERM, signal.SIGINT):
+                previous[sig] = signal.signal(sig, self.request_stop)
+        except ValueError:
+            for early_sig, handler in previous.items():
+                signal.signal(early_sig, handler)
+            return None
+        return previous
+
+    @staticmethod
+    def _restore_stop_handlers(previous: dict[int, Any] | None) -> None:
+        """Give back whatever dispositions the loop borrowed (run's own `finally`)."""
+        if previous is None:
+            return
+        for sig, handler in previous.items():
+            with contextlib.suppress(ValueError):
+                signal.signal(sig, handler)
+
+    def _stoppable_sleep(self, delay: float) -> None:
+        """The default between-ticks sleep: `time.sleep` in short, flag-checked slices.
+
+        NOT one long sleep: PEP 475 makes a plain `time.sleep` RESTART after a signal whose
+        handler only sets a flag, so a 300 s cadence would outlive the unit's 30 s
+        TimeoutStopSec and systemd would SIGKILL the cleanup this stop exists to run.
+        Slicing bounds the notice latency to `_STOP_SLEEP_SLICE_S`. An injected sleep —
+        every cadence test — keeps its own shape, checked between ticks by the loop.
+        """
+        deadline = self._monotonic() + max(0.0, float(delay))
+        while self._stop_signal is None:
+            remaining = deadline - self._monotonic()
+            if remaining <= 0:
+                return
+            time.sleep(min(remaining, _STOP_SLEEP_SLICE_S))
 
     def needs_human(self) -> bool:
         """Is the site in a state that only an operator can end? (exit-3 input, §2c)
@@ -1751,6 +1852,15 @@ def _abort_line(text: str) -> None:
     The exception is NOT printed here: a transport exception's text embeds the base_url, and
     the traceback reaches stderr by the usual Python route anyway. What is printed is integers
     and the site label — safe by construction.
+    """
+    from gateclerk.output import make_console
+
+    make_console(stderr=True).print(text, markup=False)
+
+
+def _stop_line(text: str) -> None:
+    """One stderr line for the clean stop — the journald evidence `systemctl stop` used to
+    have no way to get. Same channel and same no-hosts-no-values discipline as `_abort_line`.
     """
     from gateclerk.output import make_console
 

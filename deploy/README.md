@@ -204,8 +204,11 @@ journalctl -u gateclerk-agent@site-a -f
 ```
 
 The unit is the supervisor: `Restart=always` + `RestartSec=5`, `TimeoutStopSec=30` on
-`SIGTERM` (a tick is at most one chunk-walk and the checkpoint advances only over completed
-chunks, so a kill between chunks is already safe). What a restart must *not* undo is the
+`SIGTERM` — which the loop now actually catches: the between-ticks sleep notices within a
+quarter-second, the clients and the store close, `agent.pid` is removed, the exit is 0, and
+journald gets one line (`agent stopping site=<site> after N tick(s): SIGTERM received`).
+(A tick is at most one chunk-walk and the checkpoint advances only over completed
+chunks, so a kill between chunks is already safe.) What a restart must *not* undo is the
 park: after a terminal 401 the device is parked and the park lives on disk at
 `/var/lib/gateclerk/<site>/park`, outside the sqlite store, so an unacked park still blocks
 every tick after systemd brings the process back until `gateclerk agent ack`. That is why the
