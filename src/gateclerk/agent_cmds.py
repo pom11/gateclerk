@@ -157,6 +157,13 @@ def agent_run(
         # adds no codes of its own, so a script that knows the CLI's contract knows this one.
         raise _fail(output, exc) from exc
     payload = report.as_dict()
+    if payload.get("stopped") is not None:
+        # The operator asked for this stop (SIGTERM/SIGINT): the loop ended cleanly, the
+        # `finally` above closed the clients and the store, and a stop that reports failure
+        # is the one thing a unit operator must never have to branch on. Report (the
+        # `stopped` key stays IN the report — it is the evidence), exit 0.
+        render([payload], fmt=output.value, columns=tuple(payload))
+        return
     if payload.pop("needs_human"):
         # The table form prints the report first: the counters are what the operator reads
         # to decide WHY. JSON forms stay one-document (the error object), like every other
