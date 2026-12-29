@@ -126,14 +126,20 @@ def test_resolve_finds_the_repo_own_package_from_a_clean_importer(tmp_path: Path
 def test_resolve_returns_none_for_a_package_that_is_not_installed(tmp_path: Path) -> None:
     """No gateclerk anywhere -> None, so the guard defers to the tests' own import error.
 
-    The child gets a sys.path of stdlib + tests only: the interpreter running this
-    suite has gateclerk editable-installed via a site-packages .pth, and that entry must
-    not leak into the probe. `-S` alone is not enough (it also drops the stdlib).
+    The child gets a sys.path of stdlib + its lib-dynload + tests only: the interpreter
+    running this suite has gateclerk editable-installed via a site-packages .pth, and that
+    entry must not leak into the probe. `-S` alone is not enough (it also drops the
+    stdlib), and the explicit stdlib entry alone is not enough either: normal startup
+    appends the stdlib's `lib-dynload` folder, which is where the C-extension stdlib
+    modules (math et al.) live when they are shared extensions. Some macOS builds bake a
+    few of them into the binary instead, which is why a bare-stdlib child passes on
+    those machines and dies pathlib -> urllib.parse -> math on Linux CI.
     """
     stdlib = sysconfig.get_paths()["stdlib"]
+    dynload = str(Path(stdlib) / "lib-dynload")
     script = (
         "import sys\n"
-        f"sys.path[:] = [{stdlib!r}, {str(REPO_ROOT / 'tests')!r}]\n"
+        f"sys.path[:] = [{stdlib!r}, {dynload!r}, {str(REPO_ROOT / 'tests')!r}]\n"
         "from _source_guard import resolve_package_origin\n"
         "print(resolve_package_origin('gateclerk'))"
     )
