@@ -20,7 +20,7 @@ forwards them to the sinks you configure.
   85% coverage gate, with the timezone module held to its own 95% gate. No test contacts a
   device or a network.
 
-## What this is not
+## What it is NOT
 
 - **Not a door controller.** It never unlocks doors, and nothing reads or writes a device
   unless you ask. Two groups can write to a terminal, both opt-in:
@@ -73,15 +73,25 @@ This builds a deterministic source tarball and per-target `.pyz` apps into `dist
 `SHA256SUMS`, and renders the Homebrew formula from
 `packaging/Formula/gateclerk.rb.tmpl` against the tap checkout if you pass one.
 
-## Try it now (no device)
+## 5-minute quickstart
 
 ```bash
 gateclerk demo demo
 ```
 
-The whole pipeline runs against a local loopback fake device with a throwaway database:
-poll, normalize, store, drain to sinks, print what landed. Use it as the install smoke
-test before touching real hardware.
+The whole pipeline — poll, normalize, store, drain to sinks, print what landed — runs
+against an in-process loopback fake Hikvision terminal and a mock HTTPS ingest receiver,
+on a throwaway database. Synthetic data only (RFC 5737 addresses, `Demo*` identities),
+loopback only. The receiver mints a throwaway certificate, so `openssl` must be on PATH.
+Use this as the install smoke test before touching real hardware.
+
+Then wire a real entrance:
+
+```bash
+gateclerk init                              # a few prompts -> $HOME/gateclerk/sites.toml
+gateclerk creds set <ref> --file -          # get the secret onto a ladder rung (see Credentials)
+gateclerk device info --host 192.0.2.10     # live read: model, serial, lockout settings
+```
 
 ## Configure
 
@@ -149,6 +159,19 @@ Keys accepted on `[[site]]` — anything else is refused at load.
 The sink name `legacy` is reserved — it names the implicit target a site gets from
 `push_target`, so a sink may not claim it. `sink` is itself one of the accepted `[[site]]`
 keys (the block header), which is why the table above lists 16 of the 17.
+
+### Delivery sinks decision table (`[[site.sink]]` vs `push_target`)
+
+A site fans every stored punch out to its named sinks, or points a single
+`push_target` at one implicit `https` sink named `legacy`.
+
+| Row | What it is | Token / credentials | Rotation | On failure | Use it when |
+|---|---|---|---|---|---|
+| `https` | POSTs JSONL batches (plus hourly device rosters) to an ingest endpoint; a local `stub://` ref appends to a file instead | bearer **reference** — `token_env` / `token_keychain`, else the site defaults `GATECLERK_INGEST_TOKEN_<SITE>` (site upper-cased) / item `gateclerk-ingest-<site>` | n/a (remote) | independent per-sink retry backoff; dead-letters after `push_dead_letter_after_s` (default 24 h) | production cloud / ERP ingest (`examples/mock_receiver.py` shows the contract) |
+| `csv` | appends to one csv file — the same rows as `export scans`, plus a `.roster.csv` sibling | none | date-stamped siblings (`<stem>-YYYY-MM-DD.csv`); `keep_days` prunes them | counts as a failed push; the retry/dead-letter rule is the `https` row's | a local file a spreadsheet or a shared drive picks up |
+| `jsonl` | appends to one jsonl file — full events plus roster objects | none | as `csv`, `keep_days` prunes | as `csv` | a log shipper tails the file; keep the raw payload |
+| `mnotify` | hands each accepted card to a co-located `mnotifyd` over a unix socket | socket path; device allowlist | n/a | card events queue independently of the sink queue (bounded, drop-oldest, flushed on exit) | desk display by CardNo — only once the physical card flow is proven on the bench |
+| Legacy `push_target` | one https target for the whole site — sugar for a single implicit `https` sink named `legacy` | as the `https` row | n/a | as the `https` row | a single cloud destination, no per-destination switches |
 
 ### Credentials
 
@@ -221,12 +244,15 @@ off the device yourself — `gateclerk events --site <site> --since <ts> --until
 or exports those records, but note that it does not enter the agent's queue or reach its
 sinks; delivering that window is then your step, not the tool's.
 
-On a terminal `401`, gateclerk opens its auth circuit and parks the device after a
-single failed attempt (exit `3`). *Why so fast: a mistyped password can trip the
-terminal's lockout counter and lock human admins out at the door.* Fix the credential,
-run `gateclerk creds test`, then `gateclerk agent ack --site gate-a`.
+On a terminal `401`, gateclerk stops presenting credentials to that device: the
+transport opens an auth circuit and the agent parks the device, so a mistyped password
+never keeps knocking on a terminal that counts failed logins (a locked account would
+lock the human admin at the door as well). `gateclerk agent run` exits `3` until a
+human acts. Fix the credential, confirm it resolves with `gateclerk creds test` (a
+local reference check — it never contacts the device), then `gateclerk agent ack
+--site gate-a`; the next re-probe lands on the ack's retry grid, not immediately.
 
-## Commands
+## Common commands
 
 Every verb below is what the CLI exposes — nothing else. Flags most commands share:
 `--host`/`--port`/`--user`/`--timeout`, `--site`, `--config`, `-o table|json|jsonl`.
@@ -247,12 +273,47 @@ only `--bundles-root`/`--older-than`/`--apply`/`-o`. When in doubt: `<verb> --he
 | `agent` | `run`, `ack`, `deadletter list|remove|replay`, `probe list` | the long-running loop and its interventions |
 | `migrate` | `probe`, `export`, `diff`, `apply`, `undo`, `clean` | enrollment migration; `apply` and `clean` need `--apply`, `undo` is gated by its journal, not a flag |
 
-## Output & PII
+## Privacy & data ownership
+
+Everything stays on your machine and your LAN unless **you** configure an `https` sink.
+Per-site data lives in one SQLite file (default `./gateclerk-<site>.sqlite3`): punches,
+non-punch events, rosters, audit trail, alerts. GDPR: gateclerk is a processor, not the
+controller — retention and any onward transfer are yours. There are no default endpoints
+and no telemetry: every HTTP client targets something you configured (a device host or a
+sink url) and reads no ambient proxy state. The only literal URLs in the source tree are
+scheme validators, help text, the ISAPI XML namespace, and a `Documentation=` line in the
+generated service units — nothing fetches them.
 
 `-o table` is the human default; `-o json` and `-o jsonl` are machine-readable, **not
 PII-free** — `events -o jsonl` prints worker names and employee numbers. Attendance
 records are personal data: they live in your local SQLite store and travel only to
-declared sinks. Only `export scans --redact` strips the identity fields.
+declared sinks. `export scans` refuses to print to an interactive terminal without an
+output path, and `export scans --redact` drops `employee_no`, `cardNo` and `name` from
+the columns — plus the device's own `employeeNo` / `employeeNoString` / `card_no`
+spellings from the embedded raw JSON.
+
+## FAQ & macOS vs Linux host comparison
+
+| | macOS | Linux |
+|---|---|---|
+| Secret storage | system Keychain — when an item is missing, the agent's refusal prints the exact `security add-generic-password …` command; device items `-s gateclerk-hikvision -a <host>`, ingest items `-s gateclerk-ingest-<site> -a <site>` | `~/.config/gateclerk/credentials.json` at mode `0600`, written by `gateclerk creds set <ref> --file -` (loose permissions are refused outright); `GATECLERK_CREDENTIALS_FILE` relocates the file; or a systemd `LoadCredential=` named `gateclerk-<site>-<host>` |
+| Secret env overrides | per host: `GATECLERK_<HOST>_USER` / `GATECLERK_<HOST>_PASSWORD` — host with every non-alphanumeric character replaced by `_` and upper-cased (`192.0.2.10` → `GATECLERK_192_0_2_10_PASSWORD`); global `GATECLERK_USER` / `GATECLERK_PASSWORD` are the fallback rungs | same; the per-site ingest default is `GATECLERK_INGEST_TOKEN_<SITE>` (site upper-cased) |
+| Service | launchd LaunchAgent — `~/Library/LaunchAgents/com.gateclerk.agent.<site>.plist` | systemd **user** unit `gateclerk-agent@<site>.service`; `service install --system-unit` for a system one (refused on macOS) |
+| Enabling it | `gateclerk service install --site <site>` writes the plist and prints the `launchctl bootstrap …` command — it never loads anything for you | prints `systemctl --user daemon-reload` + `systemctl --user enable --now …` (plain `systemctl` with `--system-unit`) — same rule |
+| Quick view vs live probe | `gateclerk status` is cached and instant; `gateclerk doctor` runs the live read-only device probe | same |
+
+**Q: Why are passwords refused inside `sites.toml`?**
+Because that file gets copied into tickets, backups, and handoffs. Each `[[site]]` block
+is a closed allowlist, so a `password =` line fails the load outright. The config carries
+*references* only (`keychain_service`, `token_env`, `token_keychain`); the secrets live in
+Keychain or a `0600` credential file.
+
+**Q: What happens if a terminal returns `401 Unauthorized`?**
+The short version is under *Run it*: one failed attempt is enough, because a wrong
+password must not chew through the terminal's lockout counter — the circuit opens, the
+device is parked, and `agent run` exits `3`. `gateclerk agent ack --site <site>`
+schedules the retry. If the device itself reports the account locked, only the circuit
+applies and it waits out the device's own unlock time; there is nothing to `ack`.
 
 ## Exit codes
 
@@ -260,7 +321,7 @@ declared sinks. Only `export scans --redact` strips the identity fields.
 |---|---|
 | 0 | OK |
 | 2 | Usage / config / credential problem |
-| 3 | Terminal `401` — circuit opened, device parked; a human runs `gateclerk creds test` |
+| 3 | Terminal `401` — circuit opened, device parked; fix the credential, then `gateclerk agent ack --site <site>` |
 | 4 | Device / protocol: unreachable, timeout, bad payload |
 | 5 | Runaway paging (>10,000 pages) |
 | 6 | Push lane: dead-letter rows, or sink TLS/probe failure — returned by `status` (dead-letter rows present) and by `doctor` (its push probe) |
@@ -300,5 +361,6 @@ read it as one: `migrate diff` and `migrate apply` (dry run) mean "changes pendi
 - [docs/USERS-IMPORT.md](docs/USERS-IMPORT.md) (+ [docs/users-import-template.xlsx](docs/users-import-template.xlsx)) — enrollment template and import
 - [`examples/sites.toml`](examples/sites.toml) — a full worked config; alongside it
   `sample_scans.csv` / `sample_scans.jsonl` (export shapes), `sample_roster_line.json`
-  (what one roster line looks like on the wire) and `mock_receiver.py` (a local ingest to
-  point an `https` sink at while testing)
+  (what one roster line looks like on the wire) and `mock_receiver.py` (a stdlib
+  reference HTTP receiver demonstrating the wire contract the `https` sink pushes
+  against — the demo's own receiver runs that contract over TLS on loopback)
