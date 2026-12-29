@@ -22,12 +22,30 @@ def _load_script(name: str):
     return mod
 
 
+def _repo_version() -> str:
+    """The release number as the repo states it today — read, never pasted.
+
+    Two test literals once pinned the 0.1.0 era: every future `version = ` bump had
+    to edit the tests too, or CI called the bump itself a failure. Parity between
+    `pyproject.toml` and `gateclerk.__version__` is `build_dist.verify_version_parity`'s
+    own job (it raises); a test may only pin a SHAPE against this.
+    """
+    import tomllib
+
+    with (REPO_ROOT / "pyproject.toml").open("rb") as fh:
+        return tomllib.load(fh)["project"]["version"]
+
+
 def test_version_single_source_and_build_dist_creates_artifacts_and_formula(
     tmp_path: Path,
 ) -> None:
     build_dist = _load_script("build_dist.py")
     ver = build_dist.verify_version_parity(REPO_ROOT)
-    assert ver == "0.1.0"
+    # Shape + read-from-pyproject, never a pasted literal: a `version = ` bump stays
+    # green here (that is the point) while the parity check above still refuses a
+    # pyproject/`__version__` mismatch.
+    assert re.fullmatch(r"\d+\.\d+\.\d+", ver), ver
+    assert ver == _repo_version()
 
     dist_dir = tmp_path / "dist"
     tap_dir = tmp_path / "tap"
@@ -60,7 +78,7 @@ def test_smoke_artifact_verifies_sha256sums_and_runs_end_to_end(tmp_path: Path) 
 
     target = smoke_mod.detect_host_target()
     report = smoke_mod.smoke_artifact(built[target])
-    assert report["version"] == "gateclerk 0.1.0"
+    assert report["version"] == f"gateclerk {_repo_version()}"
     assert report["demo_ok"] is True
     assert report["status_verdict"] in ("ok", "warn")
 
@@ -136,8 +154,8 @@ def test_print_checks_emits_sha256sum_verdict_lines(tmp_path, capsys) -> None:
         assert verdict == "OK", line
         assert len(digest) == 64, line
         digests[name] = digest
-    assert digests["gateclerk-0.1.0-linux-arm64.pyz"] == smoke_mod.sha256_of(
-        dist_dir / "gateclerk-0.1.0-linux-arm64.pyz"
+    assert digests[f"gateclerk-{_repo_version()}-linux-arm64.pyz"] == smoke_mod.sha256_of(
+        dist_dir / f"gateclerk-{_repo_version()}-linux-arm64.pyz"
     )
 
 
