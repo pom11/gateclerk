@@ -13,9 +13,11 @@ forwards them to the sinks you configure.
   an external `mnotify` alert route. Nothing leaves the machine unless you declare a sink.
 - **A local store.** Every record lands in a per-site SQLite file first; delivery is
   retried from that queue.
-- **Honest about its release state:** no git tag, no GitHub release, no published
-  Homebrew tap exists. `pyproject` and `__init__` say `0.1.0`, but `0.1.0` was never
-  published. What you install today is a checkout.
+- **Installed from release files.** Each `vX.Y.Z` tag ships a source tarball, three
+  self-contained `.pyz` apps (`macos-arm64`, `linux-x86_64`, `linux-arm64`) and
+  `SHA256SUMS`, verified digest-before-execution on each platform before the release
+  is cut. Exact commands under Install; no published Homebrew tap and no PyPI
+  release — the formula is rendered at build time, but there is no tap to bump.
 - **Tested:** the full offline suite runs on every push to `main` and on every PR, behind an
   85% coverage gate, with the timezone module held to its own 95% gate. No test contacts a
   device or a network.
@@ -35,8 +37,9 @@ forwards them to the sinks you configure.
   Everything else in the tool is read-only against a device.
 - **Not a cloud service.** No vendor cloud, no default endpoints. Data stays in the
   per-site SQLite file and goes only to the sinks the operator declares.
-- **Not a released package.** No `brew install`, no PyPI release. All install paths
-  below run from a checkout.
+- **Not on Homebrew, not on PyPI.** No `brew install`, no PyPI release, ever — the
+  release files are the distribution. Both install paths below (release files,
+  checkout) work the same way.
 - **Not type-stubbed.** No `py.typed`.
 
 ## What you need
@@ -50,7 +53,33 @@ forwards them to the sinks you configure.
 
 ## Install
 
-All of these run from a checkout of this repository.
+Two paths: from the release files, or from a checkout.
+
+### From a release
+
+Each GitHub release carries `gateclerk-<ver>.tar.gz`, one `.pyz` per platform
+(`macos-arm64`, `linux-x86_64`, `linux-arm64`), and `SHA256SUMS`. Download the
+release files, then verify digests **before running anything** — both tools read
+the same `SHA256SUMS` (`shasum -a 256` on macOS, `sha256sum` on Linux):
+
+```bash
+grep macos-arm64 SHA256SUMS | shasum -a 256 -c -     # Linux: grep macos-arm64 SHA256SUMS | sha256sum -c -
+python3 gateclerk-0.1.0-macos-arm64.pyz --version    # a bare Python 3.12+ is the only host requirement
+```
+
+The `.pyz` is self-contained: every runtime dependency is vendored inside it.
+Prefer an installed `gateclerk` on PATH instead? The source tarball is a normal
+PEP 517 package:
+
+```bash
+pipx install ./gateclerk-0.1.0.tar.gz    # or: pip install ./gateclerk-0.1.0.tar.gz (or uv pip install)
+gateclerk --version
+```
+
+Either way, run `gateclerk demo demo` (quickstart below) as the install smoke
+test before touching real hardware.
+
+### From a checkout (development)
 
 ```bash
 uv sync                      # development checkout
@@ -62,8 +91,9 @@ pipx install .               # isolated CLI install
 `dev` is a dependency *group*, not an extra — `uv sync` installs it; `pip install .[dev]`
 does not exist. Run the suite with `uv run --frozen pytest -q`.
 
-Building artifacts yourself (no published tap yet — the release workflow exists but
-needs a tag):
+Building the release files yourself — the same thing the release workflow runs per
+platform on every tag (it builds and smoke-verifies, but never publishes; there is
+still no tap to push to):
 
 ```bash
 python scripts/build_dist.py [--version X.Y.Z] [--dist-dir DIR] [--tap-dir tap-checkout]
@@ -335,7 +365,8 @@ read it as one: `migrate diff` and `migrate apply` (dry run) mean "changes pendi
 
 ## Retention, update, removal
 
-- **Update:** reinstall from the new checkout, then restart the unit (no hot-reload).
+- **Update:** reinstall from the new release's files (or checkout), then restart
+  the unit (no hot-reload).
 - **Export before you delete** (`deploy/README.md`, step 8): `export scans` preserves
   undelivered punches; `db_warn_bytes` only warns — nothing ever auto-prunes the store.
 - **Uninstall:** `gateclerk service uninstall --site <site>`. It removes the unit file
