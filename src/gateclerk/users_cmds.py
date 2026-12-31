@@ -14,7 +14,6 @@ import typer
 
 from gateclerk import pipeline
 from gateclerk.cli_shared import (
-    DEFAULT_PORT,
     DEFAULT_TIMEOUT,
     DEFAULT_TZ,
     ConfigOpt,

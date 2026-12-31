@@ -21,7 +21,6 @@ import typer
 from gateclerk import cli_shared
 from gateclerk.cli_conventions import CONFIG_ERROR_EXIT
 from gateclerk.cli_shared import (
-    DEFAULT_PORT,
     DEFAULT_TIMEOUT,
     DEFAULT_TZ,
     ConfigOpt,
