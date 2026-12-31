@@ -138,6 +138,25 @@ def test_site_from_args_carries_the_agent_surface(tmp_path: Path) -> None:
         site_from_args(site="site-a", config_path=path, surface=ConfigSurface.AGENT)
 
 
+def test_site_from_args_honours_an_explicit_port(tmp_path: Path) -> None:
+    """F-13: `--site` + `--port` answers from the typed port, not the block's.
+
+    The `--host` branch always applied the flag; the `--site` branch dropped it, so
+    `device info --site site-a --port 8080` kept reporting the block's port as if the
+    flag had been used. An absent `--port` must equally NOT clobber a block port —
+    a site declared on 8443 may not silently fall back to 80.
+    """
+    path = tmp_path / "sites.toml"
+    path.write_text(block(port=8443, iana_tz="Europe/Bucharest"), encoding="utf-8")
+
+    overridden = site_from_args(site="site-a", port=8080, config_path=path)
+    assert overridden.port == 8080, "the typed flag outranks the file"
+    kept = site_from_args(site="site-a", config_path=path)
+    assert kept.port == 8443, "an absent --port never falls the block back to the default"
+    assert site_from_args(host=HOST, port=8585, config_path=path).port == 8585
+    assert site_from_args(host=HOST, config_path=path).port == 80  # DEFAULT_PORT
+
+
 def test_process_wide_strict_mode_for_agent_processes() -> None:
     """`explicit_iana_tz_required()` — the seam for a daemon that cannot thread the
     surface argument into every config read (agent main() turns it on once).

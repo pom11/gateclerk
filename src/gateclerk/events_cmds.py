@@ -100,7 +100,7 @@ def events(
     host: HostArg = None,
     site: SiteOpt = None,
     config: ConfigOpt = None,
-    port: PortOpt = DEFAULT_PORT,
+    port: PortOpt = None,
     user: UserOpt = None,
     password: PasswordOpt = None,
     timeout: TimeoutOpt = DEFAULT_TIMEOUT,

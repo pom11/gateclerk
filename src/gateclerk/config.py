@@ -39,7 +39,7 @@ import shutil
 import subprocess
 import tomllib
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -1069,7 +1069,7 @@ def site_from_args(
     *,
     site: str | None = None,
     host: str | None = None,
-    port: int = DEFAULT_PORT,
+    port: int | None = None,
     config_path: Path | str | None = None,
     surface: str | ConfigSurface = "cli",
     warn: Callable[[str], None] | None = None,
@@ -1080,6 +1080,10 @@ def site_from_args(
     one block. A connector for door hardware must never guess which door to talk to: the
     file can be a leftover from another directory, and P1's config carries a real site
     address. Exactly one of the two flags is required.
+
+    An explicit `--port` overrides the block's port (F-13) — the flag the operator just
+    typed outranks the file. `port=None` (the flag absent) keeps the block's value, so a
+    site declared on 8443 never falls back to the default 80.
 
     P2-01 scoping decision (card: "validator enabled for the agent surface AND warns on
     CLI `--site` reads"): a CLI-surface read of a block with no `iana_tz` still works —
@@ -1099,11 +1103,18 @@ def site_from_args(
                 "is payroll truth — declare iana_tz explicitly."
             )
             (warn or _warn_stderr)(message)
+        if port is not None and port != found.port:
+            return replace(found, port=port)
         return found
     if host is not None:
         # A `--host` one-off has no block, so there is no missing key to warn about —
         # and P1 built these with no zone for months; byte-for-byte behaviour.
-        return SiteConfig(name=site or host, host=host, port=port, surface=_coerce_surface(surface))
+        return SiteConfig(
+            name=site or host,
+            host=host,
+            port=DEFAULT_PORT if port is None else port,
+            surface=_coerce_surface(surface),
+        )
     raise ConfigError(
         "no device given: pass --host HOST or --site NAME (sites.toml is only read for "
         "--site; this tool never guesses which device to poll)."

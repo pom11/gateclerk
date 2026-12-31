@@ -1341,8 +1341,9 @@ def test_command_help_documents_its_flags_and_exits_zero(argv: list[str]) -> Non
     ):
         assert flag in declared, f"{argv} does not declare {flag}"
     # Defaults are DESIGN.md decisions, asserted as values rather than as a
-    # substring of a rendered "default: 80".
-    assert declared_param(cmd, "--port").default == 80
+    # substring of a rendered "default: 80". F-13: an absent --port is None at the
+    # flag — 80 is resolved for --host one-offs inside config.site_from_args.
+    assert declared_param(cmd, "--port").default is None
     assert declared_param(cmd, "--timeout").default == 30.0
 
 

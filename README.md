@@ -286,6 +286,8 @@ local reference check — it never contacts the device), then `gateclerk agent a
 
 Every verb below is what the CLI exposes — nothing else. Flags most commands share:
 `--host`/`--port`/`--user`/`--timeout`, `--site`, `--config`, `-o table|json|jsonl`.
+A `--port` you type wins over the `[[site]]` block's port; a port you don't type keeps
+the block's value (or 80 for a bare `--host` one-off).
 They are not universal — `--state-root` belongs to the store-facing verbs (`status`,
 `export`, `agent`) and not to the device-facing ones or to `service`, and `migrate clean` takes
 only `--bundles-root`/`--older-than`/`--apply`/`-o`. When in doubt: `<verb> --help`.
