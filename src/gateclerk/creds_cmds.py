@@ -74,7 +74,7 @@ def creds_test(
     host: HostArg = None,
     site: SiteOpt = None,
     config: ConfigOpt = None,
-    port: PortOpt = DEFAULT_PORT,
+    port: PortOpt = None,
     user: UserOpt = None,
     password: PasswordOpt = None,
     output: OutputOpt = OutputFormat.TABLE,
@@ -275,11 +275,11 @@ def creds_remove(
 @creds_app.command("explain")
 def creds_explain(
     host: str,
-    port: PortOpt = DEFAULT_PORT,
+    port: PortOpt = None,
     output: OutputOpt = OutputFormat.TABLE,
 ) -> None:
     """Print where this host's credential WOULD be looked for. Reads nothing, resolves nothing."""
-    target = cfg.DeviceTarget(host=host, port=port)
+    target = cfg.DeviceTarget(host=host, port=DEFAULT_PORT if port is None else port)
     rows = [
         {
             "rung": 1,

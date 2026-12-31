@@ -14,7 +14,6 @@ import typer
 from gateclerk import pipeline
 from gateclerk.capabilities import device_identity
 from gateclerk.cli_shared import (
-    DEFAULT_PORT,
     DEFAULT_TIMEOUT,
     DEFAULT_TZ,
     ConfigOpt,
@@ -83,7 +82,7 @@ def device_info(
     host: HostArg = None,
     site: SiteOpt = None,
     config: ConfigOpt = None,
-    port: PortOpt = DEFAULT_PORT,
+    port: PortOpt = None,
     user: UserOpt = None,
     password: PasswordOpt = None,
     timeout: TimeoutOpt = DEFAULT_TIMEOUT,
@@ -141,7 +140,7 @@ def device_time(
     host: HostArg = None,
     site: SiteOpt = None,
     config: ConfigOpt = None,
-    port: PortOpt = DEFAULT_PORT,
+    port: PortOpt = None,
     user: UserOpt = None,
     password: PasswordOpt = None,
     timeout: TimeoutOpt = DEFAULT_TIMEOUT,
@@ -247,7 +246,7 @@ def device_capabilities(
     host: HostArg = None,
     site: SiteOpt = None,
     config: ConfigOpt = None,
-    port: PortOpt = DEFAULT_PORT,
+    port: PortOpt = None,
     user: UserOpt = None,
     password: PasswordOpt = None,
     timeout: TimeoutOpt = DEFAULT_TIMEOUT,

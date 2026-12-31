@@ -360,3 +360,67 @@ def test_help_mentions_personal_data_and_export_columns_doc_is_in_sync() -> None
     )
     for col in SCAN_EXPORT_COLUMNS:
         assert f"`{col}`" in doc, f"docs/EXPORT-COLUMNS.md missing `{col}`"
+
+
+def test_resolve_scan_store_path_descends_the_per_site_dir_of_a_service_install_layout(
+    tmp_path: Path,
+) -> None:
+    """F-12: `export scans` resolves the store where `agent run` wrote it — nowhere else.
+
+    `service install` renders per-site state dirs and the unit passes that per-site dir
+    as `--state-root`, so a healthy agent's store is `<root>/<site>/gateclerk-<site>.sqlite3`.
+    The export re-derived the path with its own flat join and answered "scan store
+    database ... not found" — the one uninstall-safety export, failing exactly where a
+    missed run means lost payroll rows. Same input, two layouts, one resolver now.
+    """
+    root = tmp_path / "state"
+    per_site = root / "demo-a"
+    per_site.mkdir(parents=True)
+    store = per_site / "gateclerk-demo-a.sqlite3"
+    store.write_bytes(b"present-but-not-read-yet")
+    cfg_path = tmp_path / "sites.toml"
+    cfg_path.write_text(
+        '[[site]]\nname = "demo-a"\nhost = "192.0.2.10"\niana_tz = "Europe/Bucharest"\n',
+        encoding="utf-8",
+    )
+
+    name, _tz, resolved = export_cli.resolve_scan_store_path(
+        config_path=cfg_path, site="demo-a", state_root=root
+    )
+    assert name == "demo-a"
+    assert resolved == store, "the export must answer from the agent's own path"
+
+    # The other documented shape stays true: the per-site dir itself as --state-root.
+    _n, _t, resolved2 = export_cli.resolve_scan_store_path(
+        config_path=cfg_path, site="demo-a", state_root=per_site
+    )
+    assert resolved2 == store
+
+
+def test_export_scans_stream_answers_from_a_service_install_layout(tmp_path: Path) -> None:
+    """F-36: a whole export call threads `--state-root` to the agent's store.
+
+    With the service-install layout, the stream used to die in the resolver before
+    opening anything; on the agent's own store (zero rows yet) it must run to the end:
+    header written, row_count 0 — "nothing to export" from a real store, not a guess.
+    """
+    root = tmp_path / "state"
+    per_site = root / "demo-a"
+    per_site.mkdir(parents=True)
+    agent_db.connect(per_site / "gateclerk-demo-a.sqlite3").close()
+    cfg_path = tmp_path / "sites.toml"
+    cfg_path.write_text(
+        '[[site]]\nname = "demo-a"\nhost = "192.0.2.10"\niana_tz = "Europe/Bucharest"\n',
+        encoding="utf-8",
+    )
+    out = tmp_path / "scans.csv"
+
+    count, _msg = export_cli.export_scans_stream(
+        config_path=cfg_path,
+        site="demo-a",
+        state_root=root,
+        output_path=out,
+        is_tty=False,
+    )
+    assert count == 0
+    assert out.read_text(encoding="utf-8").splitlines()[0].startswith("site")

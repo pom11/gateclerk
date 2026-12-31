@@ -262,7 +262,20 @@ def deadletter_list(
     from gateclerk import agent_cli, agent_push
 
     target = _agent_site(site, config, output=output)
-    conn = agent_cli.connect(agent_cli.resolve_db_path(target, state_root))
+    db_path = agent_cli.resolve_db_path(target, state_root)
+    if not Path(db_path).exists():
+        # F-30: the `ack` guard's law on the READ side. Unguarded, sqlite's connect CREATES
+        # an empty store at a typo'd --state-root and the list answers "no rows" — during a
+        # push outage that is the one reading meaning "nothing to recover", fabricated.
+        raise _config_exit(
+            output,
+            f"no store at {db_path} for site {target.name!r}: nothing to list "
+            "(has `gateclerk agent run` ever run for this site?)",
+        )
+    try:
+        conn = agent_cli.connect(db_path)
+    except (ConfigError, OSError) as exc:
+        raise _config_exit(output, str(exc)) from exc
     rows = [
         {
             "id": row.id,
@@ -316,7 +329,19 @@ def deadletter_remove(
 
     target = _agent_site(site, config, output=output)
     state_dir = agent_cli.resolve_state_root(target, state_root)
-    conn = agent_cli.connect(agent_cli.resolve_db_path(target, state_root))
+    db_path = agent_cli.resolve_db_path(target, state_root)
+    if not Path(db_path).exists():
+        # F-30: the list guard, same law — "no store" is the answer, exit 2; a removal
+        # attempted against a path that never held a store must not fabricate one.
+        raise _config_exit(
+            output,
+            f"no store at {db_path} for site {target.name!r}: nothing to delete "
+            "(has `gateclerk agent run` ever run for this site?)",
+        )
+    try:
+        conn = agent_cli.connect(db_path)
+    except (ConfigError, OSError) as exc:
+        raise _config_exit(output, str(exc)) from exc
     ledger = agent_cli.PushLedger(state_dir / agent_cli.PUSH_LEDGER_FILE_NAME)
     removed = agent_cli.discard_dead_letter(conn, id_, ledger=ledger)
     if not removed:

@@ -157,7 +157,10 @@ def test_device_info_help_shows_the_credential_flags() -> None:
     for flag in ("--host", "--port", "--user", "--password", "--timeout", "--site", "--config"):
         assert flag in joined, f"missing {flag}"
     cleaned = clean(out)
-    assert "default: 80" in cleaned, "ISAPI default port must stay 80"
+    # F-13: an absent --port stays absent (the block's port wins with --site); the
+    # 80 for a --host one-off is resolved in config, not rendered as a flag default.
+    assert "--port" in cleaned
+    assert "default: 80" not in cleaned, "--port must not advertise 80 as its default"
     assert "default: 30.0" in cleaned, "read timeout default is 30s"
 
 

@@ -858,6 +858,64 @@ def test_agent_run_never_touches_a_parked_device_across_two_processes(
 # --- DoD (3): deadletter list / delete --------------------------------------------------------
 
 
+def test_deadletter_list_with_no_store_says_no_store_and_creates_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A typo'd --state-root answers "no store" (exit 2) — never a fabricated "no rows".
+
+    Unguarded, sqlite's connect CREATED an empty store at the typo'd path and listed zero
+    rows: during a push outage that is the one reading that means "nothing to recover",
+    invented by a typo. The `ack` guard's law applies to the READ side too.
+    """
+    device = seeded_device()
+    h = AgentHarness(tmp_path, device, monkeypatch, push_target=None)
+    typo = tmp_path / "starts"  # one letter off h.state_root's "state"
+    code, out = h.cli(["deadletter", "list", "--site", SITE, "--state-root", str(typo)])
+    assert code == 2, f"a missing store must exit 2, got a 0-shaped answer: {out}"
+    assert "no store at" in out
+    assert not (tmp_path / "starts").exists(), (
+        "a read command must not create the store directory it went to look at"
+    )
+
+
+def test_deadletter_remove_with_no_store_exits_2_and_deletes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`remove` shares the list guard: no store is an answer, not a silent 0."""
+    device = seeded_device()
+    h = AgentHarness(tmp_path, device, monkeypatch, push_target=None)
+    typo = tmp_path / "starts"
+    code, out = h.cli(["deadletter", "remove", "1", "--site", SITE, "--state-root", str(typo)])
+    assert code == 2, f"a missing store must exit 2, got a 0-shaped answer: {out}"
+    assert "no store at" in out
+    assert not (tmp_path / "starts").exists()
+
+
+def test_agent_run_reports_a_schema_ahead_store_and_exits_2(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Upgrade-day is exit 2 + the reason, never a traceback under `Restart=always`.
+
+    A store written by a NEWER build is an operator-level situation (upgrade the binary
+    or restore the store): the published contract maps config-level refusals to 2.
+    Unclassified, it crashed with a raw traceback and exit 1 — the one code the table
+    labels "unexpected failure" — and the unit re-launched it every 5 s.
+    """
+    device = seeded_device()
+    h = AgentHarness(tmp_path, device, monkeypatch)
+    h.state_root.mkdir(parents=True, exist_ok=True)  # `agent run` would have made it
+    conn = h.conn()
+    conn.execute(
+        "INSERT INTO schema_migrations (version, name, applied_at) VALUES (999, 'p2_next', 'x')"
+    )
+    conn.commit()
+    conn.close()
+
+    code, out = h.cli(["run", "--site", SITE, "--state-root", str(h.state_root), "--once"])
+    assert code == 2, f"schema-ahead must exit 2 (config), got {code}: {out}"
+    assert "schema version 999" in out, "the operator gets the reason, not a traceback"
+
+
 def test_deadletter_list_shows_the_dead_row_and_its_triage_columns(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

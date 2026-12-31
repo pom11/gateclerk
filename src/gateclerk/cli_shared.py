@@ -78,7 +78,12 @@ HostArg = Annotated[
     ),
 ]
 PortOpt = Annotated[
-    int, typer.Option("--port", help="ISAPI port. P1 targets HTTP:80; TLS is out of scope.")
+    int | None,
+    typer.Option(
+        "--port",
+        help="ISAPI port. P1 targets HTTP:80; TLS is out of scope. With --site, "
+        "overrides the block's port; with --host, the one-off's port (default 80).",
+    ),
 ]
 UserOpt = Annotated[
     str | None,
@@ -279,7 +284,7 @@ def _resolve_site(
     *,
     host: str | None,
     site: str | None,
-    port: int,
+    port: int | None,
     sites_file: str | None,
     output: OutputFormat,
 ) -> cfg.SiteConfig:
@@ -585,7 +590,7 @@ def _migrate_client(
     *,
     host: str | None,
     site: str | None,
-    port: int,
+    port: int | None,
     config: str | None,
     user: str | None,
     password: str | None,

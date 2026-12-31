@@ -893,12 +893,13 @@ def resolve_scan_store_path(
             site_cfg = next(iter(sites.values()))
         else:
             site_cfg = cfg.find_site(sites, site)
-        raw_db = Path(site_cfg.db_path_resolved)
-        resolved = (
-            (Path(state_root) / raw_db)
-            if (state_root is not None and not raw_db.is_absolute())
-            else raw_db
-        )
+        # F-12: the ONE resolver — `agent_cli.resolve_db_path` is how `agent run`,
+        # `ack`, `deadletter`, `status` and `doctor` find the store, including the
+        # per-site directory `service install` renders. export's own flat join was
+        # the rejected Option (b) and answered "not found" on that layout.
+        from gateclerk import agent_cli
+
+        resolved = Path(agent_cli.resolve_db_path(site_cfg, state_root))
         if not resolved.is_file():
             raise ConfigError(
                 f"scan store database {resolved} not found for site {site_cfg.name!r}."

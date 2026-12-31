@@ -13,7 +13,6 @@ import typer
 
 from gateclerk import cli_shared, pipeline
 from gateclerk.cli_shared import (
-    DEFAULT_PORT,
     DEFAULT_TIMEOUT,
     DEFAULT_TZ,
     OUTCOME_CHOICES,
@@ -100,7 +99,7 @@ def events(
     host: HostArg = None,
     site: SiteOpt = None,
     config: ConfigOpt = None,
-    port: PortOpt = DEFAULT_PORT,
+    port: PortOpt = None,
     user: UserOpt = None,
     password: PasswordOpt = None,
     timeout: TimeoutOpt = DEFAULT_TIMEOUT,

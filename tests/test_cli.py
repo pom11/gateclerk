@@ -181,10 +181,16 @@ def test_connection_flags_are_shared_across_commands() -> None:
 
 
 def test_shared_flag_defaults_match_the_design() -> None:
-    """Port 80 / 30s read timeout / Europe-Bucharest are DESIGN.md decisions, not whims."""
+    """Port 80 / 30s read timeout / Europe-Bucharest are DESIGN.md decisions, not whims.
+
+    F-13: the flag default for `--port` is None — an absent flag must stay absent, or
+    it clobbers a `[[site]]` block's declared port. The design value 80 is asserted
+    where it now lives: `site_from_args(host=...)` without a port resolves to
+    DEFAULT_PORT (pinned in test_p2_01_config_validator.py).
+    """
     for cmd, _args in DEVICE_COMMANDS:
-        assert declared_param(command_at(app, cmd), "--port").default == 80, (
-            "ISAPI default port must be 80 (HTTP, TLS out of scope)"
+        assert declared_param(command_at(app, cmd), "--port").default is None, (
+            "--port absent must stay absent (None); 80 is resolved for --host one-offs"
         )
         assert declared_param(command_at(app, cmd), "--timeout").default == 30.0, (
             "read timeout default is 30s"

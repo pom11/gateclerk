@@ -14,7 +14,6 @@ import typer
 
 from gateclerk import pipeline
 from gateclerk.cli_shared import (
-    DEFAULT_PORT,
     DEFAULT_TIMEOUT,
     DEFAULT_TZ,
     ConfigOpt,
@@ -56,7 +55,7 @@ def users_list(
     host: HostArg = None,
     site: SiteOpt = None,
     config: ConfigOpt = None,
-    port: PortOpt = DEFAULT_PORT,
+    port: PortOpt = None,
     user: UserOpt = None,
     password: PasswordOpt = None,
     timeout: TimeoutOpt = DEFAULT_TIMEOUT,
@@ -178,7 +177,7 @@ def users_import(
     host: HostArg = None,
     site: SiteOpt = None,
     config: ConfigOpt = None,
-    port: PortOpt = DEFAULT_PORT,
+    port: PortOpt = None,
     user: UserOpt = None,
     password: PasswordOpt = None,
     timeout: TimeoutOpt = DEFAULT_TIMEOUT,
