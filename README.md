@@ -243,8 +243,9 @@ with `-o <path>`, and they refuse to print to an interactive terminal without on
 scans are personal data, and a stray `export scans` into a shared shell's scrollback is a
 leak nobody intended.*
 
-Rough edge: `export scans` wants the **per-site** state dir as `--state-root` — it does
-not descend into `<site>/` the way the agent's own path resolution does.
+Rough edge, closed: `export scans` takes the same `--state-root` as `status` and `agent` —
+either the parent that holds one directory per site, or the site's own directory. It
+resolves the store by the agent's own code path (`docs/DECISION-STATE-ROOT-DB-PATH.md`).
 
 ## Run it
 
