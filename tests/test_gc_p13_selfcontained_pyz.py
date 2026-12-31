@@ -258,7 +258,7 @@ def test_build_all_still_emits_three_zipapps_and_the_tarball(build_dist, tmp_pat
     assert built["tarball"].name == f"gateclerk-{gateclerk.__version__}.tar.gz"
     for target in build_dist.TARGETS:
         pyz = built[target]
-        assert pyz.name == ff"gateclerk-{gateclerk.__version__}-{target}.pyz"
+        assert pyz.name == f"gateclerk-{gateclerk.__version__}-{target}.pyz"
         assert pyz.is_file()
 
     lines = [
