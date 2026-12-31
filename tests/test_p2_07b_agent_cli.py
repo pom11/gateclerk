@@ -893,6 +893,31 @@ def test_deadletter_remove_with_no_store_exits_2_and_deletes_nothing(
     assert not (tmp_path / "starts").exists()
 
 
+def test_agent_run_reports_a_schema_ahead_store_and_exits_2(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Upgrade-day is exit 2 + the reason, never a traceback under `Restart=always`.
+
+    A store written by a NEWER build is an operator-level situation (upgrade the binary
+    or restore the store): the published contract maps config-level refusals to 2.
+    Unclassified, it crashed with a raw traceback and exit 1 — the one code the table
+    labels "unexpected failure" — and the unit re-launched it every 5 s.
+    """
+    device = seeded_device()
+    h = AgentHarness(tmp_path, device, monkeypatch)
+    h.state_root.mkdir(parents=True, exist_ok=True)  # `agent run` would have made it
+    conn = h.conn()
+    conn.execute(
+        "INSERT INTO schema_migrations (version, name, applied_at) VALUES (999, 'p2_next', 'x')"
+    )
+    conn.commit()
+    conn.close()
+
+    code, out = h.cli(["run", "--site", SITE, "--state-root", str(h.state_root), "--once"])
+    assert code == 2, f"schema-ahead must exit 2 (config), got {code}: {out}"
+    assert "schema version 999" in out, "the operator gets the reason, not a traceback"
+
+
 def test_deadletter_list_shows_the_dead_row_and_its_triage_columns(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

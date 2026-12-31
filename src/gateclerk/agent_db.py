@@ -35,6 +35,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from gateclerk.exceptions import ConfigError
+
 __all__ = [
     "MIGRATIONS",
     "Migration",
@@ -50,8 +52,16 @@ class MigrationOrderError(Exception):
     """The MIGRATIONS list is not strictly ascending from 1 — refuse to open at all."""
 
 
-class MigrationTooNewError(Exception):
-    """The db file carries a schema version this code does not know (downgrade)."""
+class MigrationTooNewError(ConfigError):
+    """The db file carries a schema version this code does not know (downgrade).
+
+    A `ConfigError` on purpose (F-29): a store ahead of the binary is an
+    operator-level situation — upgrade the binary or restore — and the CLI
+    contract maps config-level refusals to exit 2 with the message. As a bare
+    `Exception` it was unclassified, so `agent run` under `Restart=always`
+    crash-looped every 5 s on a raw traceback with the exit code published as
+    "unexpected failure".
+    """
 
 
 @dataclass(frozen=True, slots=True)
