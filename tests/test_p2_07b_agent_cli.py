@@ -885,9 +885,7 @@ def test_deadletter_remove_with_no_store_exits_2_and_deletes_nothing(
     device = seeded_device()
     h = AgentHarness(tmp_path, device, monkeypatch, push_target=None)
     typo = tmp_path / "starts"
-    code, out = h.cli(
-        ["deadletter", "remove", "1", "--site", SITE, "--state-root", str(typo)]
-    )
+    code, out = h.cli(["deadletter", "remove", "1", "--site", SITE, "--state-root", str(typo)])
     assert code == 2, f"a missing store must exit 2, got a 0-shaped answer: {out}"
     assert "no store at" in out
     assert not (tmp_path / "starts").exists()

@@ -416,8 +416,11 @@ def test_export_scans_stream_answers_from_a_service_install_layout(tmp_path: Pat
     out = tmp_path / "scans.csv"
 
     count, _msg = export_cli.export_scans_stream(
-        config_path=cfg_path, site="demo-a", state_root=root,
-        output_path=out, is_tty=False,
+        config_path=cfg_path,
+        site="demo-a",
+        state_root=root,
+        output_path=out,
+        is_tty=False,
     )
     assert count == 0
     assert out.read_text(encoding="utf-8").splitlines()[0].startswith("site")
