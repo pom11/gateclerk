@@ -7,6 +7,15 @@ tags are `vX.Y.Z` and every release builds a deterministic source tarball,
 target zipapps (`macos-arm64`, `linux-x86_64`, `linux-arm64`), and `SHA256SUMS`
 via `scripts/build_dist.py` and verifies them with `scripts/smoke_artifact.py`.
 
+## [0.1.1] - 2026-12-31
+
+### Fixed
+
+- `gateclerk export scans` reads the store that the agent of that site really uses.
+- An explicit `--port` is honoured together with `--site`; without it the port of the site stays.
+- A store written by a newer version stops with a clear message (exit code 2).
+- `gateclerk deadletter list` and `remove` refuse a store that does not exist, they no longer create an empty one.
+
 ## [0.1.0] - 2026-12-30
 
 First release under the `gateclerk` name (MIT license). This section lists what

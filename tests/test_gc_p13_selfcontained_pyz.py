@@ -26,6 +26,8 @@ from pathlib import Path
 
 import pytest
 
+import gateclerk
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -253,10 +255,10 @@ def test_smoke_does_not_run_the_artifact_inside_the_build_venv() -> None:
 def test_build_all_still_emits_three_zipapps_and_the_tarball(build_dist, tmp_path: Path) -> None:
     built = build_dist.build_all(repo_dir=REPO_ROOT, dist_dir=tmp_path / "dist")
 
-    assert built["tarball"].name == "gateclerk-0.1.0.tar.gz"
+    assert built["tarball"].name == f"gateclerk-{gateclerk.__version__}.tar.gz"
     for target in build_dist.TARGETS:
         pyz = built[target]
-        assert pyz.name == f"gateclerk-0.1.0-{target}.pyz"
+        assert pyz.name == ff"gateclerk-{gateclerk.__version__}-{target}.pyz"
         assert pyz.is_file()
 
     lines = [
