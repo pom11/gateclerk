@@ -121,10 +121,16 @@ drifting into a stream that parses but is subtly different.
 the flag p1-08's contract names.
 
 The `-o json` PII law (the rule `migrate -o json` was built on, applied CLI-wide):
-JSON on stdout carries **no credential value and no personal data**. `creds test`
-prints the resolution *source* and `password: "***"`, never the secret. `tests/test_cli_conventions.py`
+JSON on stdout carries **no credential value**. `creds test`
+prints the resolution *source* and `password: "***"`, never the secret. Personal data is
+NOT categorically banned from stdout: the commands whose whole job is to emit records —
+`export scans`, `export non-punches` — are the sanctioned route, and that route demands an
+explicit output path and refuses an interactive terminal (README, "Exports have no fixed
+filename"). Do not add a NEW command that puts a person's records on stdout without that
+refusal. `tests/test_cli_conventions.py`
 holds a guard that fails if any leaf command loses `-o`, and the existing per-command
-PII sweeps (`test_e1_07_cli.py` and friends) keep their own.
+PII sweeps (`test_e1_07_cli.py` and friends) keep their own — they sweep credential values,
+which is the part of the law that stays absolute.
 
 One exemption, asserted as an exact set so it cannot quietly grow: `demo device serve`
 starts a process and prints no records, so there is nothing to frame. It is the only

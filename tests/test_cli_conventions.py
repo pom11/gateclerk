@@ -517,6 +517,23 @@ def test_conventions_doc_lists_every_exit_code_and_verb() -> None:
             assert f"`{canonical}`" in text, f"the alias table is missing the target {canonical}"
 
 
+def test_conventions_doc_pii_law_is_the_export_law_not_the_inverted_one() -> None:
+    """F-42: the published `-o json` law must not claim JSON stdout carries no personal data.
+
+    The README tells the truth — `export scans` prints personal data, guarded behind an
+    explicit output path — and a reviewer citing the canonical file for the opposite
+    invariant would approve a `-o jsonl` pipeline under a false assurance. Pin both halves
+    of the corrected law: credential values stay absolute, personal data names its
+    sanctioned route.
+    """
+    text = (ROOT / "docs" / "CLI-CONVENTIONS.md").read_text(encoding="utf-8")
+    assert "no credential value and no personal data" not in text, (
+        "the inverted PII law is back: it contradicts `export scans` (README, Exports)"
+    )
+    assert "**no credential value**" in text
+    assert "`export scans`" in text, "the law must name its sanctioned route"
+
+
 def test_module_docstring_is_the_vocabulary_source_the_tests_read() -> None:
     """The module's own docstring must name every verb in `VERBS`.
 
