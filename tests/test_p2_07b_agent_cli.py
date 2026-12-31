@@ -858,6 +858,41 @@ def test_agent_run_never_touches_a_parked_device_across_two_processes(
 # --- DoD (3): deadletter list / delete --------------------------------------------------------
 
 
+def test_deadletter_list_with_no_store_says_no_store_and_creates_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A typo'd --state-root answers "no store" (exit 2) — never a fabricated "no rows".
+
+    Unguarded, sqlite's connect CREATED an empty store at the typo'd path and listed zero
+    rows: during a push outage that is the one reading that means "nothing to recover",
+    invented by a typo. The `ack` guard's law applies to the READ side too.
+    """
+    device = seeded_device()
+    h = AgentHarness(tmp_path, device, monkeypatch, push_target=None)
+    typo = tmp_path / "starts"  # one letter off h.state_root's "state"
+    code, out = h.cli(["deadletter", "list", "--site", SITE, "--state-root", str(typo)])
+    assert code == 2, f"a missing store must exit 2, got a 0-shaped answer: {out}"
+    assert "no store at" in out
+    assert not (tmp_path / "starts").exists(), (
+        "a read command must not create the store directory it went to look at"
+    )
+
+
+def test_deadletter_remove_with_no_store_exits_2_and_deletes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`remove` shares the list guard: no store is an answer, not a silent 0."""
+    device = seeded_device()
+    h = AgentHarness(tmp_path, device, monkeypatch, push_target=None)
+    typo = tmp_path / "starts"
+    code, out = h.cli(
+        ["deadletter", "remove", "1", "--site", SITE, "--state-root", str(typo)]
+    )
+    assert code == 2, f"a missing store must exit 2, got a 0-shaped answer: {out}"
+    assert "no store at" in out
+    assert not (tmp_path / "starts").exists()
+
+
 def test_deadletter_list_shows_the_dead_row_and_its_triage_columns(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
