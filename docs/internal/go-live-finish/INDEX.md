@@ -49,7 +49,7 @@ spelling it.
 | GC-P16c | TTL cleanup for enrollment bundles and run journals | 1 | GC-P16b | no | OK (child) |
 | GC-P17 | Linux container: agent against the demo device, push to a local sink | 2 (G3) | GC-P01, GC-P02, GC-P03, GC-P04, GC-P05, GC-P06, GC-P07, GC-P08, GC-P09, GC-P10, GC-P11, GC-P12, GC-P13, GC-P14, GC-P15, GC-P16a, GC-P16b, GC-P16c | no | RETIRED |
 | GC-P18 | Bench terminal: real `doctor` and one read-only poll cycle | 2 (G3) | — | operator-session | UNRECORDED |
-| GC-P19 | Production install per site and enrollment import | 2 (G3/operator) | GC-P17, GC-P18, GC-P21 | operator | UNRECORDED |
+| GC-P19 | Production install per site and enrollment import | 2 (G3/operator) | GC-P18, GC-P21 | operator | UNRECORDED |
 | GC-P20 | Read-only report: pushed events that were not granted punches | 1 | GC-P16a, GC-P12 | no | OK |
 | GC-P21 | Alerts proven on the demo device: push failure, offline, clock skew | 2 (G3) | GC-P04, GC-P08 | no | OK |
 | MN-P01 | Linux secret backend (file / env) for container alerts | 1 | — | no | DISCARD |
@@ -97,16 +97,14 @@ So the two container-proven rows above read `RETIRED`, not `OK`:
 - **GC-P17** is the G3 container proof. Its log was deleted in the same commit, so the
   green cell was certifying a run this repository can no longer reproduce.
 
-GC-P18 and GC-P21 no longer name GC-P17 on their BOARD line: that edge only chained a live
-card to a deleted surface, so it is dropped, and each card's VERIFY now names what the card
-really needs. GC-P19's header still names GC-P17, which holds a live card behind a deleted
-surface — that edge is the one left open here, and it closes the same way. What each of the
-three now carries is its own evidence, never GC-P17's: a row that stands on a retired parent
-stands on nothing inherited. GC-P21's own record is committed, so it keeps `OK`. The other
-two lost `OK` for a separate reason that has nothing to do with the container, and the
-adjudication under the file table below carries it. That same reading applies to the G3 row
-in the Coverage table: G3's container arm has no covering gate, and a future card that wants
-it needs a shape that exists in this tree to prove against.
+GC-P18, GC-P19 and GC-P21 no longer name GC-P17 on their BOARD line: that edge only chained
+live cards to a deleted surface, so it is dropped, and each card's VERIFY now names what the
+card really needs. What each of the three carries is its own evidence, never GC-P17's: a row
+that stands on a retired parent stands on nothing inherited. GC-P21's own record is committed,
+so it keeps `OK`. The other two lost `OK` for a separate reason that has nothing to do with
+the container, and the adjudication under the file table below carries it. That same reading
+applies to the G3 row in the Coverage table: G3's container arm has no covering gate, and a
+future card that wants it needs a shape that exists in this tree to prove against.
 
 A worker whose card cites either card, or anything container-shaped, stops and asks rather
 than reconstructing the deleted files.
