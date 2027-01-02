@@ -2,6 +2,14 @@
 
 BOARD: gateclerk   DEPENDS ON: GC-P01, GC-P02, GC-P03, GC-P04, GC-P05, GC-P06, GC-P07, GC-P08, GC-P09, GC-P10, GC-P11, GC-P12, GC-P13, GC-P14, GC-P15, GC-P16a, GC-P16b, GC-P16c   GATED: no   COVERS: G3 / —
 
+> **RETIRED — do not run this card.** The container deploy path was removed at `1b976ce`
+> ("remove the container files and scrub local paths before the public flip"): the image
+> build file, the compose file, the container guide, the container healthcheck, the
+> test that pinned this card's log and the log itself all went in that one commit. Nothing
+> below can be executed against this tree, so the steps are kept only as the record of what
+> the G3 container arm used to prove. `INDEX.md` § Retired states what the other G3 cards
+> lost with it; anything container-shaped needs a new card with a surface that exists.
+
 ## WHY
 
 The production shape is Alpine in a container. The unit tests run on the dev Mac with a

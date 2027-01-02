@@ -87,6 +87,17 @@ CITED_DOC_DIR_RE = re.compile(r"\bdocs/(?P<tail>[A-Za-z0-9_.\-/@]+/)")
 # Sketch markers: a token carrying one is a plan for a file, not a pointer to one.
 _SKETCH_CHARS = frozenset("*<>${}")
 
+# The go-live board's certification tables. Both are keyed by a card id and both claim the
+# tree already has what they name, so both are in the third assertion's scope.
+_GO_LIVE_INDEX = "docs/internal/go-live-finish/INDEX.md"
+_CARD_ROW_RE = re.compile(r"^\|\s*(?:GC-P\w+|MN-P\w+)\s*\|")
+_BACKTICK_RE = re.compile(r"`([^`\s]+)`")
+
+# The prefixes a repository path can start with here. A runtime-relative name such as
+# `status/device-probe.json` is an artefact the agent writes under its own state root and is
+# deliberately not matched; a bare name without a slash cannot be a path.
+_INDEX_PATH_PREFIXES = ("src/", "scripts/", "docs/", "tests/", "deploy/", "packaging/")
+
 # Repositories whose documentation this repo legitimately cites. Matched
 # case-insensitively in the text surrounding the citation, because the attribution often
 # sits on the wrapped line above it. The window is measured, not guessed: across all 13
@@ -227,6 +238,45 @@ def test_the_probe_records_sit_where_the_citations_say_they_do() -> None:
     """
     assert (REPO_ROOT / "docs" / "internal" / "OBSERVED.md").is_file()
     assert (REPO_ROOT / "docs" / "internal" / "OBSERVED-site-B.md").is_file()
+
+
+def test_the_go_live_index_names_no_deleted_file() -> None:
+    """A certification table may not name a file this tree no longer has.
+
+    The go-live index certifies each card with a row, and the row's last column is read as
+    "done" by every later card that names it as a parent. Two of those rows still named the
+    image build file, the container healthcheck and an evidence log that one later commit
+    deleted together, and the two assertions above cannot see it: a bare filename is out of
+    their scope by design, because a card spec may legitimately name the artefact it is
+    going to add. A *certification* carries no such licence — it claims the tree already has
+    the file — so the certification surface gets its own rule, scoped to the tables that
+    carry the claim rather than to one extension, and a table is exactly the shape a
+    placeholder cannot hide in: the guard's own prose is not a table.
+    """
+    rows = [
+        (lineno, line)
+        for lineno, line in enumerate(_read(REPO_ROOT / _GO_LIVE_INDEX).splitlines(), start=1)
+        if _CARD_ROW_RE.match(line)
+    ]
+    assert rows, "the go-live index no longer has the card rows this guard reads"
+
+    unreachable: list[str] = []
+    checked = 0
+    for lineno, line in rows:
+        for token in _BACKTICK_RE.findall(line):
+            if "/" not in token or not token.startswith(_INDEX_PATH_PREFIXES):
+                continue
+            if _SKETCH_CHARS & set(token):
+                continue
+            checked += 1
+            if not (REPO_ROOT / token).exists():
+                unreachable.append(f"line {lineno}: {token}")
+    # A table that stops matching is the way this guard goes quietly blind.
+    assert checked >= 10, f"only {checked} path(s) read — the table shape drifted"
+    assert not unreachable, (
+        f"go-live index certifies a path that is not in the tree "
+        f"({len(unreachable)}): {unreachable}"
+    )
 
 
 def _runtime_string_literals(source: str) -> list[tuple[int, str]]:
