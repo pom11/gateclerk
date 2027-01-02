@@ -64,7 +64,7 @@ the same `SHA256SUMS` (`shasum -a 256` on macOS, `sha256sum` on Linux):
 
 ```bash
 grep macos-arm64 SHA256SUMS | shasum -a 256 -c -     # Linux: grep macos-arm64 SHA256SUMS | sha256sum -c -
-python3 gateclerk-0.1.1-macos-arm64.pyz --version    # a bare Python 3.12+ is the only host requirement
+python3 gateclerk-0.1.2-macos-arm64.pyz --version    # a bare Python 3.12+ is the only host requirement
 ```
 
 The `.pyz` is self-contained: every runtime dependency is vendored inside it.
@@ -72,7 +72,7 @@ Prefer an installed `gateclerk` on PATH instead? The source tarball is a normal
 PEP 517 package:
 
 ```bash
-pipx install ./gateclerk-0.1.1.tar.gz    # or: pip install ./gateclerk-0.1.1.tar.gz (or uv pip install)
+pipx install ./gateclerk-0.1.2.tar.gz    # or: pip install ./gateclerk-0.1.2.tar.gz (or uv pip install)
 gateclerk --version
 ```
 
