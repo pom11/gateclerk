@@ -48,14 +48,36 @@ spelling it.
 | GC-P16b | Mask card numbers in the Excel import results CSV | 1 | GC-P16a | no | OK (child) |
 | GC-P16c | TTL cleanup for enrollment bundles and run journals | 1 | GC-P16b | no | OK (child) |
 | GC-P17 | Linux container: agent against the demo device, push to a local sink | 2 (G3) | GC-P01, GC-P02, GC-P03, GC-P04, GC-P05, GC-P06, GC-P07, GC-P08, GC-P09, GC-P10, GC-P11, GC-P12, GC-P13, GC-P14, GC-P15, GC-P16a, GC-P16b, GC-P16c | no | RETIRED |
-| GC-P18 | Bench terminal: real `doctor` and one read-only poll cycle | 2 (G3) | GC-P17 | operator-session | OK |
-| GC-P19 | Production install per site and enrollment import | 2 (G3/operator) | GC-P17, GC-P18, GC-P21 | operator | OK |
+| GC-P18 | Bench terminal: real `doctor` and one read-only poll cycle | 2 (G3) | GC-P17 | operator-session | UNRECORDED |
+| GC-P19 | Production install per site and enrollment import | 2 (G3/operator) | GC-P17, GC-P18, GC-P21 | operator | UNRECORDED |
 | GC-P20 | Read-only report: pushed events that were not granted punches | 1 | GC-P16a, GC-P12 | no | OK |
 | GC-P21 | Alerts proven on the demo device: push failure, offline, clock skew | 2 (G3) | GC-P04, GC-P08, GC-P17 | no | OK |
 | MN-P01 | Linux secret backend (file / env) for container alerts | 1 | — | no | DISCARD |
 
 `GC-P16` is split because it carried three independent changes (event pruning, results-CSV
 masking, bundle TTL). The three subcards are separate cards; no two cards were merged.
+
+### What a Status cell claims
+
+This column is a certification, not a status report: a reader who can run nothing should
+still be able to open what the row points at. Each token therefore means one thing, and
+`tests/test_doc_citations.py` holds the line on the last two rows of this legend.
+
+| Token | Means |
+|---|---|
+| `OK` | proven by something in this tree — shipped code with its test, or a committed record |
+| `OK (child)` | the same, for a card that exists only because a parent was split |
+| `SPLIT` | no work of its own; the substance is in its subcards |
+| `DISCARD` | dropped by decision, recorded so nobody re-proposes it |
+| `RETIRED` | met once, then the surface it certified was deleted from this tree — see below |
+| `UNRECORDED` | the proof is an operator's run, and no record of it was ever committed here |
+
+`UNRECORDED` does not say the run was skipped — it says nothing in this tree lets a reader
+tell either way. It is also the only token a card can leave without a decision being made
+about the work: the way back to `OK` is the record the card itself names, committed under
+`docs/internal/go-live-finish/evidence/` with placeholders for anything private. That is the
+shape of the one record this directory does hold, and it is why the two rows carrying the new
+token name a missing deliverable rather than a disputed one.
 
 ### Retired — the container path
 
@@ -75,11 +97,13 @@ So the two container-proven rows above read `RETIRED`, not `OK`:
 - **GC-P17** is the G3 container proof. Its log was deleted in the same commit, so the
   green cell was certifying a run this repository can no longer reproduce.
 
-GC-P18, GC-P19 and GC-P21 list GC-P17 as a parent and still carry `OK` for the work they
-prove themselves. What they no longer inherit is GC-P17's proof: a row that stands on a
-retired parent stands only on its own evidence, and that reading now applies to the G3 row
-in the Coverage table. G3's container arm has no covering gate, and a future card that
-wants it needs a shape that exists in this tree to prove against.
+GC-P18, GC-P19 and GC-P21 each list GC-P17 as a parent, and what each of them now carries is
+its own evidence, never GC-P17's: a row that stands on a retired parent stands on nothing
+inherited. GC-P21's own record is committed, so it keeps `OK`. The other two lost `OK` for a
+separate reason that has nothing to do with the container, and the adjudication under the file
+table below carries it. That same reading applies to the G3 row in the Coverage table: G3's
+container arm has no covering gate, and a future card that wants it needs a shape that exists
+in this tree to prove against.
 
 A worker whose card cites either card, or anything container-shaped, stops and asks rather
 than reconstructing the deleted files.
@@ -114,19 +138,33 @@ parallel**; the `Depends on` column above is the enforced order.
 | GC-P16b | `src/gateclerk/users_import.py` |
 | GC-P16c | `src/gateclerk/migrate_bundle.py`, `src/gateclerk/migrate_cmds.py` |
 | GC-P17 | none in this tree — its evidence log was removed at 1b976ce (see Retired) |
-| GC-P18 | none committed — the bench log this row used to name was never added to this tree (see the note below) |
-| GC-P19 | none committed — same as GC-P18, and the card names its evidence only as a per-site sketch |
+| GC-P18 | none committed — the bench log the card's step 5 asks for was never added to this tree (see the adjudication below) |
+| GC-P19 | none committed — the card asks for one record per site and none has ever landed (see the adjudication below) |
 | GC-P20 | `src/gateclerk/export_cli.py`, `src/gateclerk/export_cmds.py` |
 | GC-P21 | new test + evidence file only |
 | MN-P01 | none (DISCARD) |
 
-**A note on the two operator rows.** The evidence directory holds one file today, the
-GC-P21 alert log, and across every commit of every ref it has ever held exactly two — that
-one and GC-P17's, since deleted. So GC-P18 and GC-P19 wrote a deliverable into this table
-that never landed in it, and their `OK` in the card table rests on an operator record held
-outside this repository. That is a separate question from the retired container rows above
-— those were delivered here and then deleted — so it is stated rather than re-adjudicated
-on this card, and a follow-up card carries the decision.
+**Adjudication of the two operator rows.** Both rows read `UNRECORDED`, and the reason is in
+the two cards themselves: each names its record as a file inside this repository — a bench log
+for GC-P18, one file per site for GC-P19 — and each carries an unchecked acceptance item that
+reads "evidence is committed with placeholders only". So the record was planned to land here,
+in the shape the alerts card did land it: one log in the evidence directory, private parts
+replaced by placeholders, with a test that reads it. Nothing of the kind ever landed. The
+all-ref history of that directory has exactly two additions in it, the alerts log and
+GC-P17's deleted container log, which is what a row that names an in-tree record has to be
+measured against.
+
+The other reading — that an operator record for these two cards legitimately lives outside
+this repository — was weighed and refused, on one ground: it has to say where. Nothing in this
+tree, this directory or this program's own conventions has ever seen such a place, and the
+standing rule for a citation here is that it names a location its reader can actually open. A
+row whose `OK` rests on a document nobody reading the repository can reach is that rule
+broken at a distance, with no commit to point at. So the rows say what is absent instead.
+
+`UNRECORDED` is reversible and needs no decision about the work: commit the redacted record
+under the evidence directory, named for the card, and the row returns to `OK` on its own
+evidence. It is not reversible by editing this table — the guard that enforces it reads each
+card's own `GATED:` line, not this row's gate cell.
 
 Lanes implied by the files:
 
@@ -160,7 +198,9 @@ bench proof in GC-P18 are G3 evidence runs. GC-P17 has no command to run any mor
 container surface was retired, and the Retired section above says what that means; a card
 that names it as a precondition inherits an unrunnable step, not a green one. GC-P18 still
 has its steps, but they need a bench terminal: run them on a host wired to one and stop with
-`LEFT: bench terminal unavailable` rather than invent a log.
+`LEFT: bench terminal unavailable` rather than invent a log. The row moves on the log itself,
+so until that file is in the tree it stays `UNRECORDED` — a `LEFT:` is a report, and a report
+is not what this column certifies.
 
 **Sandbox baseline (measured 12:30 today):** the tenant sandbox (named in the private plan) runs `28.0.2.203` and all
 seven headless suites pass there (setup 5, scan 6, schedule 8, calc 16, recalc 4, lock 9,
@@ -201,8 +241,8 @@ compare it to the RC the card needs.
 | E04 — link the same person on all devices | GC-P05 | Link-all is APP-P04/BC-P26; the roster is the agent input. |
 | E05/E06 — review list and month grid | GC-P20 | Read-only diagnostic support; the screens are app/BC cards. |
 | E22 — denied/unknown scan creates no punch | GC-P01, GC-P20 | Queue filter plus repair report. |
-| G3 — agent, real | GC-P17 (RETIRED), GC-P18, GC-P21 | Container demo, bench read-only cycle, alerts. The container arm is retired, so G3 rests on the bench cycle and the alerts alone — no gate covers a container-shaped deployment any more. |
-| G3/operator install | GC-P19 | Production install and enrollment, operator only. Its container install step lost its files at 1b976ce; the systemd path is the one this tree can still document. |
+| G3 — agent, real | GC-P17 (RETIRED), GC-P18 (UNRECORDED), GC-P21 | Container demo, bench read-only cycle, alerts. The container arm is retired and the bench record was never committed, so the only G3 proof a reader of this tree can open is the alerts log. No gate covers a container-shaped deployment any more. |
+| G3/operator install | GC-P19 (UNRECORDED) | Production install and enrollment, operator only. No per-site record has ever been committed, so this row is a procedure this tree can document and not a proof it can certify. Its container install step lost its files at 1b976ce; the systemd path is the one this tree can still document. |
 
 ## NOT IN PLAN
 
