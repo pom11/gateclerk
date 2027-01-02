@@ -14,7 +14,6 @@ import typer
 from gateclerk import pipeline
 from gateclerk.capabilities import device_identity
 from gateclerk.cli_shared import (
-    DEFAULT_TIMEOUT,
     DEFAULT_TZ,
     ConfigOpt,
     HostArg,
@@ -22,7 +21,7 @@ from gateclerk.cli_shared import (
     PasswordOpt,
     PortOpt,
     SiteOpt,
-    TimeoutOpt,
+    SiteTimeoutOpt,
     TzOpt,
     UserOpt,
     VerboseOpt,
@@ -34,6 +33,7 @@ from gateclerk.cli_shared import (
     _resolve_creds,
     _resolve_site,
     _resolved_site_tz,
+    _site_timeout,
 )
 from gateclerk.output import OutputFormat, make_console, render
 from gateclerk.tz import SKEW_WARN_SECONDS, DeviceTime, compute_skew, offset_hhmm
@@ -85,7 +85,7 @@ def device_info(
     port: PortOpt = None,
     user: UserOpt = None,
     password: PasswordOpt = None,
-    timeout: TimeoutOpt = DEFAULT_TIMEOUT,
+    timeout: SiteTimeoutOpt = None,
     output: OutputOpt = OutputFormat.TABLE,
     verbose: VerboseOpt = False,
     json_flag: Annotated[
@@ -143,7 +143,7 @@ def device_time(
     port: PortOpt = None,
     user: UserOpt = None,
     password: PasswordOpt = None,
-    timeout: TimeoutOpt = DEFAULT_TIMEOUT,
+    timeout: SiteTimeoutOpt = None,
     tz: TzOpt = DEFAULT_TZ,
     output: OutputOpt = OutputFormat.TABLE,
     verbose: VerboseOpt = False,
@@ -249,7 +249,7 @@ def device_capabilities(
     port: PortOpt = None,
     user: UserOpt = None,
     password: PasswordOpt = None,
-    timeout: TimeoutOpt = DEFAULT_TIMEOUT,
+    timeout: SiteTimeoutOpt = None,
     output: OutputOpt = OutputFormat.TABLE,
     verbose: VerboseOpt = False,
     json_flag: Annotated[
@@ -286,7 +286,13 @@ def device_capabilities(
     logger = _logger_for(verbose, creds)
     with (
         _Guard(fmt),
-        _client_for(target, creds, timeout=timeout, output=fmt, logger=logger) as client,
+        _client_for(
+            target,
+            creds,
+            timeout=_site_timeout(timeout, site_config),
+            output=fmt,
+            logger=logger,
+        ) as client,
     ):
         caps = pipeline.read_capabilities(client, force_refresh=refresh)
     if fmt is OutputFormat.JSON or fmt is OutputFormat.JSONL:

@@ -161,7 +161,7 @@ Keys accepted on `[[site]]` — anything else is refused at load.
 | `name`* | — | both | Site identifier; must be non-empty and unique across blocks |
 | `host`* | — | both | Terminal hostname or IP (no scheme, no path) |
 | `port` | `80` | both | ISAPI port |
-| `timeout_s` | `30.0` | agent, `doctor` | Per-request timeout. The CLI read commands (`events`, `device`, `users`) use a fixed 30 s regardless — this key does not tune them |
+| `timeout_s` | `30.0` | both | Per-request timeout. The CLI read commands (`events`, `device`, `users`) resolve theirs as: `--timeout` flag > this key > `30.0` |
 | `page_delay_ms` | `100` | both | Delay between ISAPI pages during reads |
 | `keychain_service` | `gateclerk-hikvision` | both | Platform-store service name for this terminal's password |
 | `isapi_user` | `admin` | both | Terminal username (usernames belong here; passwords never do) |

@@ -13,7 +13,6 @@ import typer
 
 from gateclerk import cli_shared, pipeline
 from gateclerk.cli_shared import (
-    DEFAULT_TIMEOUT,
     DEFAULT_TZ,
     OUTCOME_CHOICES,
     VERIFY_CHOICES,
@@ -24,7 +23,7 @@ from gateclerk.cli_shared import (
     PortOpt,
     SiteLabelOpt,
     SiteOpt,
-    TimeoutOpt,
+    SiteTimeoutOpt,
     TzOpt,
     UserOpt,
     VerboseOpt,
@@ -39,6 +38,7 @@ from gateclerk.cli_shared import (
     _resolve_site,
     _resolve_window,
     _resolved_site_tz,
+    _site_timeout,
     _validate_choice,
 )
 from gateclerk.output import CHOICES as OUTPUT_CHOICES
@@ -102,7 +102,7 @@ def events(
     port: PortOpt = None,
     user: UserOpt = None,
     password: PasswordOpt = None,
-    timeout: TimeoutOpt = DEFAULT_TIMEOUT,
+    timeout: SiteTimeoutOpt = None,
     tz: TzOpt = DEFAULT_TZ,
     format: Annotated[
         OutputFormat,
@@ -218,7 +218,13 @@ def events(
     creds = _resolve_creds(target, user=user, password=password, output=fmt)
     logger = _logger_for(verbose, creds)
     with _Guard(fmt):
-        with _client_for(target, creds, timeout=timeout, output=fmt, logger=logger) as client:
+        with _client_for(
+            target,
+            creds,
+            timeout=_site_timeout(timeout, site_config),
+            output=fmt,
+            logger=logger,
+        ) as client:
             serial, _firmware, _model = pipeline.read_device_identity(client)
             if not serial:
                 raise _device_exit(
