@@ -548,6 +548,11 @@ def test_conventions_doc_exit_1_names_the_commands_that_return_it() -> None:
     row = next(line for line in text.splitlines() if line.startswith("| 1 |"))
     for verb in ("migrate diff", "migrate apply", "migrate undo", "users import"):
         assert f"`{verb}`" in row, f"exit 1 row does not name {verb}: {row}"
+    assert "refused" in row, (
+        "the exit-1 row is back to only 'some records did not land' — 1 also means a "
+        "refused plan with nothing attempted: migrate undo's mode includes 'refused' "
+        "and users import's clean flag excludes a refused plan"
+    )
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "which is out of date against the above" not in readme, (
         "the README is back to pointing at a stale table instead of agreeing with it"
