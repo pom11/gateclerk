@@ -554,6 +554,36 @@ def test_conventions_doc_exit_1_names_the_commands_that_return_it() -> None:
     )
 
 
+def test_the_migration_docs_cli_block_names_only_flags_that_exist() -> None:
+    """F-22: the surface spec in the migration design doc must stay typeable.
+
+    The design doc's own command block is what an operator copies. It carried
+    ``--target T`` for the two write commands for as long as they have shipped under
+    ``--site`` / ``--host``, so every copy of it exited 2. The flags an operator may type
+    are declared in ``migrate_cmds.py`` and ``cli_shared.py``; anything else in that block
+    is a flag nobody implemented.
+    """
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    doc = (root / "docs" / "internal" / "ENROLLMENT-MIGRATION.md").read_text(encoding="utf-8")
+    blocks = [
+        b for b in re.findall(r"```[^\n]*\n(.*?)```", doc, re.S) if "gateclerk migrate" in b
+    ]
+    assert blocks, "the design doc's command blocks are gone — this guard needs a new anchor"
+    declared = set()
+    for name in ("migrate_cmds.py", "cli_shared.py"):
+        source = (root / "src" / "gateclerk" / name).read_text(encoding="utf-8")
+        declared.update(re.findall(r"(--[a-z][a-z0-9-]*)", source))
+    typed: set[str] = set()
+    for block in blocks:
+        for line in block.splitlines():
+            typed.update(re.findall(r"(--[a-z][a-z0-9-]*)", line))
+    unknown = sorted(flag for flag in typed if flag not in declared)
+    assert not unknown, f"undocumented-as-shipped flag(s) in the design block: {unknown}"
+
+
 def test_module_docstring_is_the_vocabulary_source_the_tests_read() -> None:
     """The module's own docstring must name every verb in `VERBS`.
 

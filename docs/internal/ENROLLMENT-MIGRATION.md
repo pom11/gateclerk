@@ -142,7 +142,7 @@ bundles/<site>-<host>/
 
 ## 3. Capability probe (gate for every export AND apply)
 
-`gateclerk migrate probe --site S [--device H]` → matrix persisted in bundles and
+`gateclerk migrate probe --site S [--host H]` → matrix persisted in bundles and
 required on apply targets:
 - identity (model, fw, serial prefix);
 - endpoint availability matrix (§1, computed per device — **notSupport is a
@@ -162,7 +162,7 @@ required on apply targets:
 
 ## 4. Diff / dry-run (the default mode of `apply`) — with a FRESHNESS CONTRACT
 
-`gateclerk migrate diff --bundle B --target S`; `apply` = diff + gated write.
+`gateclerk migrate diff --bundle B --site S`; `apply` = diff + gated write.
 
 - Target state is READ FRESH at diff time (never a cached/bundled target view).
 - Classification per `employeeNo` (opaque-match, §1):
@@ -204,8 +204,9 @@ required on apply targets:
 > with `mode:"delete"` and the employee list in the WRONG slot deleted EVERY
 > user.** See §5b rule D-WIPE before any delete code is written.
 
-`apply --bundle B --target T --apply` (without `--apply`: dry-run only — the writing
-flag must be explicit).
+`apply --bundle B --site T --apply` (without `--apply`: dry-run only — the writing
+flag must be explicit). The target is named like every other command's device:
+`--site NAME` from sites.toml, or `--host HOST` (with `--port`) for a one-off.
 
 **Step 0 — endpoint confirmation (a MERGE GATE, not a runtime hope).** Before any
 code containing a write verb merges: every write verb's exact endpoint+shape is
@@ -344,8 +345,8 @@ classification/verdict, journal path, bundle hashes, hashes/counts only).
 ```
 gateclerk migrate probe  --site S                      # capability matrix -> bundles/probes/
 gateclerk migrate export --site S [--out DIR]          # snapshot bundle (read-only)
-gateclerk migrate diff   --bundle B --target T         # classification table, no writes
-gateclerk migrate apply  --bundle B --target T [--apply] [--on-conflict=skip|overwrite|abort]
+gateclerk migrate diff   --bundle B --site T           # classification table, no writes
+gateclerk migrate apply  --bundle B --site T [--apply] [--on-conflict=skip|overwrite|abort]
 gateclerk migrate undo   --journal J                   # restore/remove only per §5a
 ```
 
