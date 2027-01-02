@@ -347,6 +347,15 @@ def _formula_resources(template: Path = FORMULA_TEMPLATE) -> dict[str, dict[str,
             "sha256": sha256,
         }
     assert found, "no resource blocks parsed out of the formula template"
+    # Coverage self-check: every declared block must have been consumed. The
+    # set-diff arms cannot see an unread phantom — it never enters `resources`
+    # — so a block this parser cannot read is an unwatched pin, not a red.
+    decls = re.findall(r'resource "([^"]+)" do', text)
+    assert len(decls) == len(found), (
+        f"{len(decls)} resource blocks declared but only {len(found)} parsed "
+        f"{sorted(set(decls) - set(found))} — a block this parser cannot read "
+        "is a pin no guard is watching"
+    )
     return found
 
 
@@ -375,7 +384,10 @@ def _drifted_names(
             if name not in WHEEL_ONLY_PINS:
                 drift(
                     name,
-                    "lock has no sdist for this pin and it is not in WHEEL_ONLY_PINS",
+                    "lock has no sdist for this pin and it is not in WHEEL_ONLY_PINS "
+                    "(this reader parses only uv's inline sdist table — an array-shaped "
+                    "sdist in the lock also reads as none, so check the lock's shape "
+                    "before believing this arm)",
                 )
             continue
         lock_stem, lock_version = _split_sdist_file(entry_url)
@@ -420,10 +432,13 @@ def test_formula_lock_guard_attributes_each_drift(tmp_path) -> None:
     packages = _lock_packages()
     closure = _runtime_closure(packages)
 
+    def mutant_file(text: str) -> Path:
+        path = tmp_path / "gateclerk.rb.tmpl"
+        path.write_text(text, encoding="utf-8")
+        return path
+
     def drifted_if(text: str) -> list[str]:
-        mutant = tmp_path / "gateclerk.rb.tmpl"
-        mutant.write_text(text, encoding="utf-8")
-        return _drifted_names(_formula_resources(mutant), packages, closure)
+        return _drifted_names(_formula_resources(mutant_file(text)), packages, closure)
 
     # Control: the shipped template is clean.
     assert drifted_if(original) == []
@@ -471,3 +486,19 @@ def test_formula_lock_guard_attributes_each_drift(tmp_path) -> None:
     # Mutant 4: a locked dependency silently dropped from the template.
     mutant = re.sub(r'\n  resource "h11" do\n(?:.*\n)*?  end\n', "\n", original, count=1)
     assert drifted_if(mutant) == ["h11"]
+
+    # Mutant 5: a resource block this parser cannot read — here a closure member
+    # re-pointed at its wheel. Unread blocks never enter `resources`, so no
+    # comparison arm can see them; only the parse's own coverage check can, and
+    # it must refuse by name. This is the phantom-click escape shape.
+    wheel_mutant = re.sub(
+        r'(resource "httpx" do\n\s+url ")([^"]+\.tar\.gz)(")',
+        lambda m: m.group(1) + m.group(2).replace(".tar.gz", "-py3-none-any.whl") + m.group(3),
+        original,
+        count=1,
+    )
+    assert wheel_mutant != original, "no httpx sdist url found to swap for a wheel"
+    with pytest.raises(
+        AssertionError, match=r"15 resource blocks declared but only 14 parsed \['httpx'\]"
+    ):
+        _formula_resources(mutant_file(wheel_mutant))
