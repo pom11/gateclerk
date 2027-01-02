@@ -41,13 +41,13 @@ spelling it.
 | GC-P11 | Write `agent.pid` and `status/device-probe.json` | 1 | GC-P10, GC-P06 | no | OK |
 | GC-P12 | `export config` keeps `mnotify` sinks and valid sink keys | 1 | — | no | OK |
 | GC-P13 | Self-contained `.pyz` release artifact | 1 | — | no | OK |
-| GC-P14 | Container: all sites in the image; healthcheck fails when all parked | 1 | — | no | OK |
+| GC-P14 | Container: all sites in the image; healthcheck fails when all parked | 1 | — | no | RETIRED |
 | GC-P15 | Detect a serial reset after a quiet period | 1 | GC-P05 | no | OK |
 | GC-P16 | (split into GC-P16a/b/c) | 1 | — | no | SPLIT |
 | GC-P16a | Prune already-pushed events from the local store | 1 | GC-P11 | no | OK (child) |
 | GC-P16b | Mask card numbers in the Excel import results CSV | 1 | GC-P16a | no | OK (child) |
 | GC-P16c | TTL cleanup for enrollment bundles and run journals | 1 | GC-P16b | no | OK (child) |
-| GC-P17 | Linux container: agent against the demo device, push to a local sink | 2 (G3) | GC-P01, GC-P02, GC-P03, GC-P04, GC-P05, GC-P06, GC-P07, GC-P08, GC-P09, GC-P10, GC-P11, GC-P12, GC-P13, GC-P14, GC-P15, GC-P16a, GC-P16b, GC-P16c | no | OK |
+| GC-P17 | Linux container: agent against the demo device, push to a local sink | 2 (G3) | GC-P01, GC-P02, GC-P03, GC-P04, GC-P05, GC-P06, GC-P07, GC-P08, GC-P09, GC-P10, GC-P11, GC-P12, GC-P13, GC-P14, GC-P15, GC-P16a, GC-P16b, GC-P16c | no | RETIRED |
 | GC-P18 | Bench terminal: real `doctor` and one read-only poll cycle | 2 (G3) | GC-P17 | operator-session | OK |
 | GC-P19 | Production install per site and enrollment import | 2 (G3/operator) | GC-P17, GC-P18, GC-P21 | operator | OK |
 | GC-P20 | Read-only report: pushed events that were not granted punches | 1 | GC-P16a, GC-P12 | no | OK |
@@ -56,6 +56,33 @@ spelling it.
 
 `GC-P16` is split because it carried three independent changes (event pruning, results-CSV
 masking, bundle TTL). The three subcards are separate cards; no two cards were merged.
+
+### Retired — the container path
+
+`RETIRED` is neither `OK` nor `DISCARD`: the card was met, then the surface it certified was
+deleted from this repository, so the card can no longer be re-run, verified or falsified
+here. At `1b976ce` ("remove the container files and scrub local paths before the public
+flip") the tree lost the whole container surface — the image build file, the compose file,
+the container guide, the container healthcheck, the two card tests for them, and GC-P17's
+evidence log, all at once. What remains of that surface is the directory that holds the
+launchd plist, the systemd unit, the env example and the README.
+
+So the two container-proven rows above read `RETIRED`, not `OK`:
+
+- **GC-P14** certified the image build file and the container healthcheck. Those files are
+  gone; nothing in this tree can now be checked against them, and GC-15 (in the Coverage
+  table) has no in-tree carrier any more.
+- **GC-P17** is the G3 container proof. Its log was deleted in the same commit, so the
+  green cell was certifying a run this repository can no longer reproduce.
+
+GC-P18, GC-P19 and GC-P21 list GC-P17 as a parent and still carry `OK` for the work they
+prove themselves. What they no longer inherit is GC-P17's proof: a row that stands on a
+retired parent stands only on its own evidence, and that reading now applies to the G3 row
+in the Coverage table. G3's container arm has no covering gate, and a future card that
+wants it needs a shape that exists in this tree to prove against.
+
+A worker whose card cites either card, or anything container-shaped, stops and asks rather
+than reconstructing the deleted files.
 
 No gateclerk card is `GATED: sandbox`: none of them touches BC. The sandbox ruling applies
 to the BC/app boards. If a gateclerk card is ever re-aimed at the sandbox, it must first do
@@ -81,17 +108,25 @@ parallel**; the `Depends on` column above is the enforced order.
 | GC-P11 | `src/gateclerk/agent_cli.py`, `src/gateclerk/doctor_cli.py` |
 | GC-P12 | `src/gateclerk/export_cli.py` |
 | GC-P13 | `scripts/build_dist.py`, `scripts/smoke_artifact.py` |
-| GC-P14 | `deploy/Dockerfile`, `deploy/container_healthcheck.sh` |
+| GC-P14 | none in this tree — the two files it modified were removed at 1b976ce (see Retired) |
 | GC-P15 | `src/gateclerk/agent_loop.py` |
 | GC-P16a | `src/gateclerk/agent_cli.py`, `src/gateclerk/agent_store.py` |
 | GC-P16b | `src/gateclerk/users_import.py` |
 | GC-P16c | `src/gateclerk/migrate_bundle.py`, `src/gateclerk/migrate_cmds.py` |
-| GC-P17 | new evidence file only (`docs/internal/go-live-finish/evidence/GC-P17-container.log`) |
-| GC-P18 | new evidence file only (`docs/internal/go-live-finish/evidence/GC-P18-bench.log`) |
-| GC-P19 | new evidence file only (`docs/internal/go-live-finish/evidence/GC-P19-<site>.md`) |
+| GC-P17 | none in this tree — its evidence log was removed at 1b976ce (see Retired) |
+| GC-P18 | none committed — the bench log this row used to name was never added to this tree (see the note below) |
+| GC-P19 | none committed — same as GC-P18, and the card names its evidence only as a per-site sketch |
 | GC-P20 | `src/gateclerk/export_cli.py`, `src/gateclerk/export_cmds.py` |
 | GC-P21 | new test + evidence file only |
 | MN-P01 | none (DISCARD) |
+
+**A note on the two operator rows.** The evidence directory holds one file today, the
+GC-P21 alert log, and across every commit of every ref it has ever held exactly two — that
+one and GC-P17's, since deleted. So GC-P18 and GC-P19 wrote a deliverable into this table
+that never landed in it, and their `OK` in the card table rests on an operator record held
+outside this repository. That is a separate question from the retired container rows above
+— those were delivered here and then deleted — so it is stated rather than re-adjudicated
+on this card, and a follow-up card carries the decision.
 
 Lanes implied by the files:
 
@@ -120,10 +155,12 @@ uv run --frozen pytest -q
 uv run --frozen ruff check src/gateclerk
 ```
 
-The container proof in GC-P17 and the bench proof in GC-P18 are not unit gates; they are
-G3 evidence runs. Docker is not running in this worktree, so GC-P17's container command was
-not executed here; the worker must run it on a host with Docker and stop with
-`LEFT: Docker daemon unavailable` rather than invent a log.
+Two cards in the card table were never unit gates: the container proof in GC-P17 and the
+bench proof in GC-P18 are G3 evidence runs. GC-P17 has no command to run any more — the
+container surface was retired, and the Retired section above says what that means; a card
+that names it as a precondition inherits an unrunnable step, not a green one. GC-P18 still
+has its steps, but they need a bench terminal: run them on a host wired to one and stop with
+`LEFT: bench terminal unavailable` rather than invent a log.
 
 **Sandbox baseline (measured 12:30 today):** the tenant sandbox (named in the private plan) runs `28.0.2.203` and all
 seven headless suites pass there (setup 5, scan 6, schedule 8, calc 16, recalc 4, lock 9,
@@ -152,7 +189,7 @@ compare it to the RC the card needs.
 | GC-12 | GC-P11 | pidfile and probe-cache writers. |
 | GC-13 | GC-P12 | `mnotify` and the four valid sink keys. |
 | GC-14 | GC-P16a, GC-P16b, GC-P16c | Events, results CSV, bundles/journals. The ledger compaction half is **not in the plan**. |
-| GC-15 | GC-P14 | `site-c` state dir; all-parked healthcheck. |
+| GC-15 | GC-P14 (RETIRED) | `site-c` state dir; all-parked healthcheck. Both files it certified were removed at 1b976ce, so the finding has no in-tree carrier. |
 | GC-16 | GC-P15 | Cold-window reset probe. The audit's line numbers are stale; the defect is in `tick()`, not `_walk()`. |
 
 ### E rows owned by this board
@@ -164,8 +201,8 @@ compare it to the RC the card needs.
 | E04 — link the same person on all devices | GC-P05 | Link-all is APP-P04/BC-P26; the roster is the agent input. |
 | E05/E06 — review list and month grid | GC-P20 | Read-only diagnostic support; the screens are app/BC cards. |
 | E22 — denied/unknown scan creates no punch | GC-P01, GC-P20 | Queue filter plus repair report. |
-| G3 — agent, real | GC-P17, GC-P18, GC-P21 | Container demo, bench read-only cycle, alerts. |
-| G3/operator install | GC-P19 | Production install and enrollment, operator only. |
+| G3 — agent, real | GC-P17 (RETIRED), GC-P18, GC-P21 | Container demo, bench read-only cycle, alerts. The container arm is retired, so G3 rests on the bench cycle and the alerts alone — no gate covers a container-shaped deployment any more. |
+| G3/operator install | GC-P19 | Production install and enrollment, operator only. Its container install step lost its files at 1b976ce; the systemd path is the one this tree can still document. |
 
 ## NOT IN PLAN
 
@@ -198,9 +235,12 @@ were invented for them.
    example shows `[Service]` twice (around lines 118-120). It is a documentation defect,
    not a plan card; GC-P19 tells the operator to read the section, not to copy the block
    blindly.
-6. **`deploy/CONTAINER.md` still says the image creates only `site-a` and `site-b`
-   directories.** GC-P14 changes the Dockerfile default to `site-a site-b site-c`; the
-   prose in `deploy/CONTAINER.md:44-50` is not updated by any plan card.
+6. **The stale site list in the retired container guide.** The container guide documented
+   image directories for `site-a` and `site-b` only, while GC-P14 moved the build-time
+   default to three sites; nothing in the plan updated that prose. The guide and every
+   other file in that group were then deleted at 1b976ce, so the defect is unfixable and
+   only the lesson stands: a card that changes a default has to change the prose that
+   states it in the same commit.
 7. **GC-13's audit wording.** The audit calls the allowlist `_SINK_SCALAR_KEYS`; the real
    name in this worktree is `ALLOWED_SINK_KEYS` (`export_cli.py:174`). GC-P12 uses the real
    name.
