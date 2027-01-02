@@ -13,15 +13,18 @@ Three exports, one module:
        `device_cred_env_var`, `device_cred_ref`, `ingest_token_keychain_service`,
        `ingest_token_env_var`, plus sink `token_env` / `token_keychain` validated via
        `sink_cli.token_ref_problem`)
-     * every sink field the parser honours: `type` (including the `mnotify` alert route),
-       `url`, `path`, `rotation`, `enabled`, `to`, `timeout_s`, `accepts_roster` and
-       `headers` as sorted `k=v` pairs — a reserved header name (`Authorization`,
-       `X-GateClerk-Site`) or a secret-shaped value drops the whole header table
-     * a `[[site]]` key the loader does not know is REFUSED with `SiteConfig.from_table`'s
-       own unknown-key error (F-14: the inventory only ever describes a file the agent
-       would actually start on — a key refused at first `agent run` must not be exported);
-       stripped userinfo/secret VALUES are DROPPED and counted in a `dropped_keys`
-       summary on stderr.
+     * every sink key the registry reads, projected per type: `type` (including the
+       `mnotify` alert route), `url`, `path`, `rotation`, `to`, `timeout_s`,
+       `accepts_roster` and `headers` as sorted `k=v` pairs — a reserved header name
+       (`Authorization`, `X-GateClerk-Site`) or a secret-shaped value drops the whole
+       header table
+     * a key the loader or the registry refuses is REFUSED at the inventory step with
+       its own error, never projected nor silently tolerated: `[[site]]` keys with
+       `SiteConfig.from_table`'s unknown-key error, `[[site.sink]]` keys with
+       `parse_site_sinks`' own `has key(s) ... that this type does not read` error
+       (F-14 and its sink sibling — the inventory only ever describes a file the
+       agent would actually start on); stripped userinfo/secret VALUES stay DROPPED
+       and counted in a `dropped_keys` summary on stderr.
 
 2. `gateclerk export scans` — streams stored attendance scans from the agent's local SQLite
    store (`events` table) in `(event_time_utc, serial_no)` order:
@@ -67,6 +70,7 @@ from gateclerk import config as cfg
 from gateclerk.event_codes import NON_AUTH_VERIFY_MODES
 from gateclerk.exceptions import ConfigError, EventBoundsError, redact_b64
 from gateclerk.sink_cli import token_ref_problem
+from gateclerk.sinks import SINK_TYPES
 from gateclerk.tz import DEFAULT_SITE_TZ, parse_user_timestamp
 
 __all__ = [
@@ -172,23 +176,16 @@ CONFIG_EXPORT_COLUMNS: tuple[str, ...] = (
 #: tests/test_export_config.py against regrowth.
 ALLOWED_SITE_KEYS: frozenset[str] = cfg.SiteConfig._KNOWN_KEYS
 
+#: The `[[site.sink]]` keys the export may read — the registry's own vocabulary, DERIVED
+#: from `SINK_TYPES` (the F-14 sibling of `ALLOWED_SITE_KEYS` above). `parse_site_sinks`
+#: requires `name`/`type` and then refuses per block any key the resolved type does not
+#: read, so this union (name/type plus every registered type's keys) is the floor: a key
+#: outside it is refused no matter what this block's type turns out to be. The old
+#: private copy had drifted: it carried `enabled`, a key NO registered type reads — the
+#: export projected an `enabled` field into every sink row of a file the loader would
+#: never parse. Guard-pinned in tests/test_export_config.py against regrowth.
 ALLOWED_SINK_KEYS: frozenset[str] = frozenset(
-    {
-        "name",
-        "type",
-        "url",
-        "path",
-        "rotation",
-        "token_env",
-        "token_keychain",
-        "enabled",
-        # Real `SinkSpec` fields (sinks.py): dropping them told the operator the site had
-        # no alert route / no roster opt-out when it had both.
-        "to",
-        "timeout_s",
-        "headers",
-        "accepts_roster",
-    }
+    {"name", "type", *(key for entry in SINK_TYPES.values() for key in entry.keys)}
 )
 
 #: The transport's own two header names. `sinks.py` refuses them in a configured
@@ -365,19 +362,36 @@ def _ingest_keychain_service(site_name: str) -> str:
 def _project_sink(
     raw_sink: Mapping[str, Any], *, site_name: str
 ) -> tuple[dict[str, Any], list[str]]:
+    # F-14 (sink side): the loader's refusal, verbatim. An unknown key inside a sink
+    # block must not be dropped-and-tolerated here — a projected row or a tolerated key
+    # describes a `sites.toml` the agent would refuse to start on. The check mirrors
+    # `parse_site_sinks` (sinks.py): a resolved type refuses keys it does not read, and
+    # before a type resolves the registry-wide vocabulary is the floor (a key outside it
+    # is foreign to EVERY type, this block's included).
+    name_raw = raw_sink.get("name")
+    type_raw = raw_sink.get("type")
+    sink_name = name_raw if isinstance(name_raw, str) else ""
+    kind = type_raw if isinstance(type_raw, str) else ""
+    entry = SINK_TYPES.get(kind)
+    if entry is None:
+        refused = sorted(set(raw_sink) - ALLOWED_SINK_KEYS)
+        accepted: Sequence[str] = sorted(ALLOWED_SINK_KEYS)
+    else:
+        refused = sorted(set(raw_sink) - set(entry.keys) - {"name", "type"})
+        accepted = entry.keys
+    if refused:
+        raise ConfigError(
+            f"site {site_name!r} sink {sink_name!r} (type {kind!r}) has key(s) {refused} "
+            f"that this type does not read (accepted: {sorted(accepted)})"
+        )
+
     dropped: list[str] = []
-    for k in sorted(raw_sink):
-        if k not in ALLOWED_SINK_KEYS:
-            dropped.append(f"sink.{k}")
 
     name, d_name = _safe_scalar_ident(raw_sink.get("name"), key_label="sink.name", default="")
     dropped.extend(d_name)
-    sink_type = (
-        str(raw_sink.get("type", "")).strip() if isinstance(raw_sink.get("type"), str) else ""
-    )
-    if sink_type not in ("https", "csv", "jsonl", "mnotify", ""):
+    sink_type = kind.strip() if kind.strip() in ("https", "csv", "jsonl", "mnotify") else ""
+    if sink_type != kind.strip():
         dropped.append("sink.type")
-        sink_type = ""
 
     url = ""
     if "url" in raw_sink:
@@ -411,12 +425,11 @@ def _project_sink(
     )
     dropped.extend(d_kc)
 
-    enabled_raw = raw_sink.get("enabled", True)
-    enabled = enabled_raw if isinstance(enabled_raw, bool) else True
-
-    # The four remaining `SinkSpec` fields: the alert route (`to`, `timeout_s`), the
-    # roster opt-out (`accepts_roster`) and the extra request headers. Every one of them
-    # was previously reported as an unknown key, which hid the site's alert route.
+    # The three remaining cross-type `SinkSpec` fields: the alert route (`to`,
+    # `timeout_s`), the roster opt-out (`accepts_roster`) and the extra request
+    # headers. `enabled` used to be computed and projected here — a field no
+    # registered sink type reads, so the loader refuses the very key that would
+    # set it, and an inventory column nobody's code honors is a fiction.
     to, d_to = _safe_recipient(raw_sink.get("to"))
     dropped.extend(d_to)
 
@@ -447,7 +460,6 @@ def _project_sink(
             "rotation": rotation,
             "token_env": token_env,
             "token_keychain": token_kc,
-            "enabled": enabled,
             "to": to,
             "timeout_s": timeout_s,
             "headers": headers,
