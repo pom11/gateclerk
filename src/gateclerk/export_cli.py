@@ -4,9 +4,9 @@ Three exports, one module:
 
 1. `gateclerk export config` — projects `sites.toml` to CSV or JSONL using a HARD allowlist
    of columns (`CONFIG_EXPORT_COLUMNS`, deny-by-default):
-     * site code, enabled flag, state_dir, db_path, db_warn_bytes
+     * site code, db_path, db_warn_bytes
      * device host (hostname ONLY — any scheme, `user:pass@` userinfo, port or path
-       stripped), port, isapi_user, device_code, serial
+       stripped), port, isapi_user, device_code
      * iana_tz, device_tz, timeout_s, page_delay_ms, cadence_s, overlap_s,
        push_dead_letter_after_s
      * credential REFERENCE names only — never values (`device_cred_keychain_service`,
@@ -17,8 +17,11 @@ Three exports, one module:
        `url`, `path`, `rotation`, `enabled`, `to`, `timeout_s`, `accepts_roster` and
        `headers` as sorted `k=v` pairs — a reserved header name (`Authorization`,
        `X-GateClerk-Site`) or a secret-shaped value drops the whole header table
-     * unknown keys and stripped userinfo/secrets are DROPPED and counted in a
-       `dropped_keys` summary on stderr.
+     * a `[[site]]` key the loader does not know is REFUSED with `SiteConfig.from_table`'s
+       own unknown-key error (F-14: the inventory only ever describes a file the agent
+       would actually start on — a key refused at first `agent run` must not be exported);
+       stripped userinfo/secret VALUES are DROPPED and counted in a `dropped_keys`
+       summary on stderr.
 
 2. `gateclerk export scans` — streams stored attendance scans from the agent's local SQLite
    store (`events` table) in `(event_time_utc, serial_no)` order:
@@ -134,17 +137,18 @@ SCAN_EXPORT_REDACTED_COLUMNS: tuple[str, ...] = tuple(
     col for col in SCAN_EXPORT_COLUMNS if col not in REDACTED_SCAN_FIELDS
 )
 
+#: Stable 21-column CSV header for `gateclerk export config` (documented in
+#: docs/EXPORT-COLUMNS.md). Key-driven columns name keys the loader accepts
+#: (`SiteConfig._KNOWN_KEYS`); a key the loader refuses is never a column (F-14). The rest
+#: are derived: the sanitized `host`, the credential REFERENCE names, and the sinks table.
 CONFIG_EXPORT_COLUMNS: tuple[str, ...] = (
     "site",
-    "enabled",
-    "state_dir",
     "db_path",
     "db_warn_bytes",
     "host",
     "port",
     "isapi_user",
     "device_code",
-    "serial",
     "iana_tz",
     "device_tz",
     "timeout_s",
@@ -161,32 +165,12 @@ CONFIG_EXPORT_COLUMNS: tuple[str, ...] = (
     "sinks",
 )
 
-ALLOWED_SITE_KEYS: frozenset[str] = frozenset(
-    {
-        "name",
-        "enabled",
-        "state_dir",
-        "db_path",
-        "db_warn_bytes",
-        "host",
-        "port",
-        "isapi_user",
-        "device_code",
-        "serial",
-        "serial_no",
-        "serials",
-        "iana_tz",
-        "device_tz",
-        "timeout_s",
-        "page_delay_ms",
-        "cadence_s",
-        "overlap_s",
-        "push_dead_letter_after_s",
-        "keychain_service",
-        "push_target",
-        "sink",
-    }
-)
+#: The `[[site]]` keys the export may read — the loader's OWN vocabulary, by identity
+#: (F-14). The old private copy had drifted: it tolerated `enabled`, `state_dir`,
+#: `serial`, `serial_no`, `serials` — keys `SiteConfig.from_table` refuses, so the export
+#: projected a file the agent would never start on. Guard-pinned in
+#: tests/test_export_config.py against regrowth.
+ALLOWED_SITE_KEYS: frozenset[str] = cfg.SiteConfig._KNOWN_KEYS
 
 ALLOWED_SINK_KEYS: frozenset[str] = frozenset(
     {
@@ -478,7 +462,6 @@ def project_sites_toml(
     *,
     origin: str = "sites.toml",
     site_filter: str | None = None,
-    state_root: Path | str | None = None,
 ) -> ConfigExportResult:
     """Parse `raw` TOML bytes and project onto `CONFIG_EXPORT_COLUMNS` (deny-by-default)."""
     try:
@@ -509,15 +492,18 @@ def project_sites_toml(
             continue
         found_filter = True
 
-        for k in sorted(block):
-            if k not in ALLOWED_SITE_KEYS:
-                dropped.append(f"site.{k}")
+        # F-14: the loader's refusal, verbatim. An unknown `[[site]]` key must not be
+        # dropped-and-tolerated here — the operator learns about it at the inventory
+        # step, with the same error the first `agent run` would give, not instead of it.
+        unknown = sorted(set(block) - ALLOWED_SITE_KEYS)
+        if unknown:
+            raise ConfigError(
+                f"unknown key(s) {unknown} in a [[site]] block "
+                f"(accepted: {sorted(ALLOWED_SITE_KEYS)})"
+            )
 
         clean_name, d_name = _safe_scalar_ident(site_name, key_label="site.name", default="")
         dropped.extend(d_name)
-
-        enabled_raw = block.get("enabled", True)
-        enabled = enabled_raw if isinstance(enabled_raw, bool) else True
 
         host, d_host = sanitize_host(block.get("host", ""))
         dropped.extend(d_host)
@@ -538,14 +524,6 @@ def project_sites_toml(
             block.get("device_code"), key_label="site.device_code", default=""
         )
         dropped.extend(d_dc)
-
-        raw_serial = (
-            block.get("serial")
-            if "serial" in block
-            else (block.get("serial_no") if "serial_no" in block else block.get("serials"))
-        )
-        serial, d_serial = _safe_scalar_ident(raw_serial, key_label="site.serial", default="")
-        dropped.extend(d_serial)
 
         iana_tz = block["iana_tz"].strip() if isinstance(block.get("iana_tz"), str) else ""
         device_tz = block["device_tz"].strip() if isinstance(block.get("device_tz"), str) else ""
@@ -604,20 +582,6 @@ def project_sites_toml(
                 dropped.append("site.db_path")
             db_path = cfg.DEFAULT_DB_PATH_TEMPLATE.format(site=clean_name or "site")
 
-        raw_state_dir = block.get("state_dir")
-        if state_root is not None:
-            state_dir = str(state_root)
-        elif (
-            isinstance(raw_state_dir, str)
-            and raw_state_dir.strip()
-            and redact_b64(raw_state_dir) == raw_state_dir
-        ):
-            state_dir = raw_state_dir.strip()
-        else:
-            if raw_state_dir is not None:
-                dropped.append("site.state_dir")
-            state_dir = str(Path(db_path).parent)
-
         kc_service, d_kc = _safe_ref_name(
             block.get("keychain_service"),
             key_label="site.keychain_service",
@@ -671,15 +635,12 @@ def project_sites_toml(
 
         row: dict[str, Any] = {
             "site": clean_name,
-            "enabled": enabled,
-            "state_dir": state_dir,
             "db_path": db_path,
             "db_warn_bytes": db_warn_bytes,
             "host": host,
             "port": port,
             "isapi_user": isapi_user,
             "device_code": device_code,
-            "serial": serial,
             "iana_tz": iana_tz,
             "device_tz": device_tz,
             "timeout_s": timeout_s,
@@ -774,7 +735,6 @@ def export_config_file(
     config_path: Path | str = cfg.DEFAULT_SITES_FILE,
     *,
     site: str | None = None,
-    state_root: Path | str | None = None,
     fmt: str = "csv",
     output_path: Path | str | None = None,
     bom: bool = False,
@@ -796,7 +756,7 @@ def export_config_file(
     except OSError as exc:
         raise ConfigError(f"cannot read sites file {path}: {exc.strerror or exc}") from exc
 
-    result = project_sites_toml(raw, origin=str(path), site_filter=site, state_root=state_root)
+    result = project_sites_toml(raw, origin=str(path), site_filter=site)
     payload = render_config_export(result.rows, fmt=fmt, bom=bom)
     summary = format_dropped_keys_summary(result.dropped_keys)
 
