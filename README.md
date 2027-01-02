@@ -161,7 +161,7 @@ Keys accepted on `[[site]]` — anything else is refused at load.
 | `name`* | — | both | Site identifier; must be non-empty and unique across blocks |
 | `host`* | — | both | Terminal hostname or IP (no scheme, no path) |
 | `port` | `80` | both | ISAPI port |
-| `timeout_s` | `30.0` | agent, `doctor` | Per-request timeout. The CLI read commands (`events`, `device`, `users`) use a fixed 30 s regardless — this key does not tune them |
+| `timeout_s` | `30.0` | both | Per-request timeout. The CLI read commands (`events`, `device`, `users`) resolve theirs as: `--timeout` flag > this key > `30.0` |
 | `page_delay_ms` | `100` | both | Delay between ISAPI pages during reads |
 | `keychain_service` | `gateclerk-hikvision` | both | Platform-store service name for this terminal's password |
 | `isapi_user` | `admin` | both | Terminal username (usernames belong here; passwords never do) |
@@ -229,8 +229,9 @@ The per-site state directory depends on where you are: Linux as root
 `/var/lib/gateclerk/<site>`; Linux as a user `$XDG_STATE_HOME/gateclerk/<site>`, defaulting
 to `~/.local/state/gateclerk/<site>`; macOS `~/Library/Application Support/gateclerk/<site>`.
 `service install` picks one and prints it. Its own override is `service install --state-dir`;
-store-facing verbs such as `status`, `export` and `agent` take `--state-root`, and no service
-verb accepts that name — each group's `--help` lists its own.
+store-facing verbs such as `status`, `export scans`/`export non-punches` and `agent`
+take `--state-root`, and no service verb accepts that name — each group's `--help` lists
+its own.
 A one-off CLI command with neither flag uses the current directory.
 
 Agent-written files there: `gateclerk-<site>.sqlite3` (durable queue + checkpoint), a
@@ -290,7 +291,8 @@ Every verb below is what the CLI exposes — nothing else. Flags most commands s
 A `--port` you type wins over the `[[site]]` block's port; a port you don't type keeps
 the block's value (or 80 for a bare `--host` one-off).
 They are not universal — `--state-root` belongs to the store-facing verbs (`status`,
-`export`, `agent`) and not to the device-facing ones or to `service`, and `migrate clean` takes
+`export scans`/`export non-punches`, `agent`) and not to the device-facing ones or to
+`service`, and `migrate clean` takes
 only `--bundles-root`/`--older-than`/`--apply`/`-o`. When in doubt: `<verb> --help`.
 
 | Group | Verbs | Notes |

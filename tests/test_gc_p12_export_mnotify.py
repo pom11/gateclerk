@@ -7,9 +7,8 @@ Before this card it projected `type = "mnotify"` to `""` and named `to`, `timeou
 
 Pinned here:
 
-1. `type = "mnotify"` survives, `to` / `timeout_s` / `accepts_roster` are projected and
-   nothing is dropped.
-2. `headers`, `accepts_roster` and `timeout_s` on an https sink are not dropped either.
+1. `type = "mnotify"` survives, `to` / `timeout_s` are projected and nothing is dropped.
+2. `headers` and `accepts_roster` on an https sink are not dropped either.
 3. An invalid value is dropped AND counted, never silently accepted.
 4. Headers render as sorted `k=v` pairs (deterministic, diffable inventory).
 5. Nothing secret is printed: a credential-shaped header value and the transport's own
@@ -17,8 +16,10 @@ Pinned here:
    `Authorization` header at parse time precisely because it holds a bearer, so the
    inventory must not print one either.
 
-The allowlist stays deny-by-default: a sink key no `SinkSpec` field backs is still
-reported as dropped.
+The vocabulary is the registry's own, per type (F-14 sibling, card t_0ffa6008): a sink
+key no registered type reads is now REFUSED with the loader's own error, never reported
+as a drop — and a key only a different type reads is refused too, which is why the
+fixtures here moved each key under the type that actually reads it.
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ from typer.testing import CliRunner
 
 from gateclerk import export_cli
 from gateclerk.cli import app
+from gateclerk.exceptions import ConfigError
 
 runner = CliRunner()
 
@@ -49,7 +51,6 @@ name = "alerts"
 type = "mnotify"
 to = "alerts@example.invalid"
 timeout_s = 300
-accepts_roster = false
 """
 
 HTTPS_KEYS_TOML = """\
@@ -66,7 +67,6 @@ token_env = "GATECLERK_INGEST_TOKEN_DEMO_B"
 token_keychain = "gateclerk-ingest-demo-b"
 headers = { X-Trace = "on", X-Dept = "ops-floor-3" }
 accepts_roster = false
-timeout_s = 45
 """
 
 GOOD_HEADERS_LINE = 'headers = { X-Trace = "on", X-Dept = "ops-floor-3" }'
@@ -123,7 +123,6 @@ def test_mnotify_sink_type_survives_config_export() -> None:
     assert sink["type"] == "mnotify"
     assert sink["to"] == "alerts@example.invalid"
     assert sink["timeout_s"] == 300
-    assert sink["accepts_roster"] is False
 
 
 def test_valid_https_sink_keys_are_not_dropped() -> None:
@@ -133,7 +132,6 @@ def test_valid_https_sink_keys_are_not_dropped() -> None:
     assert sink["type"] == "https"
     assert sink["headers"] == "X-Dept=ops-floor-3;X-Trace=on"
     assert sink["accepts_roster"] is False
-    assert sink["timeout_s"] == 45
     assert sink["token_env"] == "GATECLERK_INGEST_TOKEN_DEMO_B"
 
 
@@ -186,33 +184,40 @@ def test_malformed_header_table_is_dropped_and_counted(bad_headers_line: str, la
 
 
 @pytest.mark.parametrize(
-    ("old_line", "new_line", "label"),
+    ("old_line", "new_line"),
     [
-        pytest.param(
-            "timeout_s = 45", "timeout_s = 0", "sink.timeout_s", id="timeout-not-positive"
-        ),
-        pytest.param(
-            "timeout_s = 45", 'timeout_s = "300"', "sink.timeout_s", id="timeout-not-a-number"
-        ),
-        pytest.param("timeout_s = 45", "timeout_s = true", "sink.timeout_s", id="timeout-is-bool"),
-        pytest.param(
-            "accepts_roster = false",
-            'accepts_roster = "yes"',
-            "sink.accepts_roster",
-            id="roster-not-a-bool",
-        ),
+        pytest.param("timeout_s = 300", "timeout_s = 0", id="timeout-not-positive"),
+        pytest.param("timeout_s = 300", 'timeout_s = "300"', id="timeout-not-a-number"),
+        pytest.param("timeout_s = 300", "timeout_s = true", id="timeout-is-bool"),
     ],
 )
-def test_invalid_scalar_sink_value_is_dropped_and_counted(
-    old_line: str, new_line: str, label: str
-) -> None:
-    result = _project(HTTPS_KEYS_TOML.replace(old_line, new_line))
-    assert label in set(result.dropped_keys)
-    sink = _sink(result, "cloud")
-    if label == "sink.timeout_s":
-        assert sink["timeout_s"] is None
-    else:
-        assert sink["accepts_roster"] is True
+def test_invalid_mnotify_timeout_value_is_dropped_and_counted(old_line: str, new_line: str) -> None:
+    """`timeout_s` is an `mnotify` key — an invalid value is dropped and counted."""
+    result = _project(MNOTIFY_TOML.replace(old_line, new_line))
+    assert "sink.timeout_s" in set(result.dropped_keys)
+    assert _sink(result, "alerts")["timeout_s"] is None
+
+
+def test_invalid_roster_value_is_dropped_and_counted() -> None:
+    result = _project(HTTPS_KEYS_TOML.replace("accepts_roster = false", 'accepts_roster = "yes"'))
+    assert "sink.accepts_roster" in set(result.dropped_keys)
+    assert _sink(result, "cloud")["accepts_roster"] is True
+
+
+def test_sink_key_no_type_reads_is_refused_not_dropped() -> None:
+    """F-14 sibling: a key no registered type reads is the loader's refusal, not a drop.
+
+    Reporting it as a drop was tolerating a file the loader refuses to parse — the
+    inventory is signed off pre-cutover, and a counted refusal nobody had to fix is
+    how a bad `sites.toml` reached first `agent run`.
+    """
+    raw = HTTPS_KEYS_TOML.replace(
+        "accepts_roster = false", 'accepts_roster = false\napi_token = "***"'
+    )
+    with pytest.raises(ConfigError) as exc:
+        _project(raw)
+    assert "api_token" in str(exc.value)
+    assert "does not read" in str(exc.value)
 
 
 def test_reserved_header_names_are_dropped_not_printed() -> None:
@@ -254,14 +259,6 @@ def test_no_secret_value_appears_in_the_export(tmp_path: Path) -> None:
         assert "X-Dept=ops-floor-3" in combined
         assert CRED_SHAPED not in combined
         assert BASE64_SHAPED not in combined
-
-
-def test_unknown_sink_key_is_still_dropped() -> None:
-    """The allowlist stays deny-by-default: a key no `SinkSpec` field backs is reported."""
-    raw = HTTPS_KEYS_TOML.replace("timeout_s = 45", 'timeout_s = 45\napi_token = "x"')
-    result = _project(raw)
-    assert "sink.api_token" in set(result.dropped_keys)
-    assert "sink.timeout_s" not in set(result.dropped_keys)
 
 
 def test_mnotify_sink_survives_the_cli_export(tmp_path: Path) -> None:

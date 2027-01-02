@@ -147,7 +147,6 @@ def _resolve_fmt_and_output(fmt: str, output: str | None) -> tuple[str, str | No
 def export_config(
     config: ExportConfigFileOpt = cfg.DEFAULT_SITES_FILE,
     site: ExportSiteOpt = None,
-    state_root: ExportStateRootOpt = None,
     fmt: ExportFormatOpt = "csv",
     output: ExportOutputOpt = None,
     bom: ExportBomOpt = False,
@@ -158,7 +157,6 @@ def export_config(
         stdout_payload, stderr_summary = export_cli.export_config_file(
             config_path=config,
             site=site,
-            state_root=state_root,
             fmt=effective_fmt,
             output_path=effective_output,
             bom=bom,

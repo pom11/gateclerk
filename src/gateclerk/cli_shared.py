@@ -102,6 +102,18 @@ TimeoutOpt = Annotated[
     float,
     typer.Option("--timeout", min=1.0, help="Read timeout in seconds (connect timeout is 10s)."),
 ]
+#: The read commands' timeout: an absent flag stays absent (None) so the `[[site]]`
+#: block's `timeout_s` can win, exactly like `--port` (F-13). Migrate's write path
+#: keeps plain `TimeoutOpt` — its `timeout` argument means an already-resolved float.
+SiteTimeoutOpt = Annotated[
+    float | None,
+    typer.Option(
+        "--timeout",
+        min=1.0,
+        help="Read timeout in seconds. Resolution: flag > the site block's "
+        "timeout_s > 30s (connect timeout stays 10s).",
+    ),
+]
 OutputOpt = Annotated[
     OutputFormat,
     typer.Option(
@@ -308,6 +320,16 @@ def _resolve_creds(
         return resolve_credentials(target, user=user, password=password, keychain=keychain)
     except (CredentialUnavailable, ConfigError) as exc:
         raise _config_exit(output, str(exc)) from exc
+
+
+def _site_timeout(timeout: float | None, site_config: cfg.SiteConfig) -> float:
+    """Resolve a read command's timeout: the typed flag wins, else the block's value.
+
+    The block's `timeout_s` is already the DEFAULT_TIMEOUT_S fallback when the site
+    does not declare one (config.parse_sites fills it), so this single rung carries
+    the whole flag > block > default precedence the README documents.
+    """
+    return timeout if timeout is not None else site_config.timeout_s
 
 
 def _client_for(

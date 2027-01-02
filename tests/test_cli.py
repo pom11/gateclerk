@@ -192,8 +192,9 @@ def test_shared_flag_defaults_match_the_design() -> None:
         assert declared_param(command_at(app, cmd), "--port").default is None, (
             "--port absent must stay absent (None); 80 is resolved for --host one-offs"
         )
-        assert declared_param(command_at(app, cmd), "--timeout").default == 30.0, (
-            "read timeout default is 30s"
+        assert declared_param(command_at(app, cmd), "--timeout").default is None, (
+            "--timeout absent must stay absent (None); the site block's timeout_s "
+            "wins and the 30s floor is config's default for the block, not the flag's"
         )
     assert declared_param(command_at(app, ["events"]), "--tz").default == "Europe/Bucharest"
 

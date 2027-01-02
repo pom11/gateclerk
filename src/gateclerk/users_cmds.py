@@ -24,6 +24,7 @@ from gateclerk.cli_shared import (
     PortOpt,
     SiteLabelOpt,
     SiteOpt,
+    SiteTimeoutOpt,
     TimeoutOpt,
     UserOpt,
     VerboseOpt,
@@ -36,6 +37,7 @@ from gateclerk.cli_shared import (
     _print_count_crosscheck,
     _resolve_creds,
     _resolve_site,
+    _site_timeout,
     _valid_label,
 )
 from gateclerk.output import OutputFormat, render
@@ -58,7 +60,7 @@ def users_list(
     port: PortOpt = None,
     user: UserOpt = None,
     password: PasswordOpt = None,
-    timeout: TimeoutOpt = DEFAULT_TIMEOUT,
+    timeout: SiteTimeoutOpt = None,
     output: OutputOpt = OutputFormat.TABLE,
     verbose: VerboseOpt = False,
     site_label: SiteLabelOpt = None,
@@ -91,7 +93,13 @@ def users_list(
     creds = _resolve_creds(target, user=user, password=password, output=fmt)
     logger = _logger_for(verbose, creds)
     with _Guard(fmt):
-        with _client_for(target, creds, timeout=timeout, output=fmt, logger=logger) as client:
+        with _client_for(
+            target,
+            creds,
+            timeout=_site_timeout(timeout, site_config),
+            output=fmt,
+            logger=logger,
+        ) as client:
             context = _context(
                 site_config=site_config,
                 site_label=site_label,
