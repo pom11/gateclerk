@@ -7,6 +7,16 @@ tags are `vX.Y.Z` and every release builds a deterministic source tarball,
 target zipapps (`macos-arm64`, `linux-x86_64`, `linux-arm64`), and `SHA256SUMS`
 via `scripts/build_dist.py` and verifies them with `scripts/smoke_artifact.py`.
 
+## [0.1.2] - 2027-01-02
+
+### Fixed
+
+- A `[[site]]` block's `timeout_s` now sets the read commands' default: `device`, `users` and `events` resolve the timeout as `--timeout` flag > `timeout_s` > 30 s.
+- `export config` refuses the site and sink keys the loader and the sink registry refuse, instead of projecting them; the three fictional site columns (`enabled`, `state_dir`, `serial`) are gone, and with them `export config --state-root`.
+- A refused `[[site]]` block names the file it was read from.
+- The Homebrew formula pins its dependency closure exactly as `uv.lock` resolves it, and a guard test refuses any drift between the two.
+- Runbook, example config files and go-live rows no longer point at the deleted container files or certify retired gates.
+
 ## [0.1.1] - 2026-12-31
 
 ### Fixed
