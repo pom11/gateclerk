@@ -534,6 +534,26 @@ def test_conventions_doc_pii_law_is_the_export_law_not_the_inverted_one() -> Non
     assert "`export scans`" in text, "the law must name its sanctioned route"
 
 
+def test_conventions_doc_exit_1_names_the_commands_that_return_it() -> None:
+    """F-41: the canonical exit-code table may not say `1` is never returned.
+
+    Four commands return it on purpose (`migrate diff`, `migrate apply`, `migrate undo`,
+    `users import`), and the wrapper author who consults THIS file rather than the README
+    is the one who branches on "1 means a crash" and re-runs a half-finished migration
+    believing nothing was written. The row must name the commands, and the README must
+    agree with it instead of flagging it as out of date.
+    """
+    text = (ROOT / "docs" / "CLI-CONVENTIONS.md").read_text(encoding="utf-8")
+    assert "**Currently never returned**" not in text, "the stale exit-1 law is back"
+    row = next(line for line in text.splitlines() if line.startswith("| 1 |"))
+    for verb in ("migrate diff", "migrate apply", "migrate undo", "users import"):
+        assert f"`{verb}`" in row, f"exit 1 row does not name {verb}: {row}"
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "which is out of date against the above" not in readme, (
+        "the README is back to pointing at a stale table instead of agreeing with it"
+    )
+
+
 def test_module_docstring_is_the_vocabulary_source_the_tests_read() -> None:
     """The module's own docstring must name every verb in `VERBS`.
 
