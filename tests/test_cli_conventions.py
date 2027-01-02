@@ -568,9 +568,7 @@ def test_the_migration_docs_cli_block_names_only_flags_that_exist() -> None:
 
     root = Path(__file__).resolve().parents[1]
     doc = (root / "docs" / "internal" / "ENROLLMENT-MIGRATION.md").read_text(encoding="utf-8")
-    blocks = [
-        b for b in re.findall(r"```[^\n]*\n(.*?)```", doc, re.S) if "gateclerk migrate" in b
-    ]
+    blocks = [b for b in re.findall(r"```[^\n]*\n(.*?)```", doc, re.S) if "gateclerk migrate" in b]
     assert blocks, "the design doc's command blocks are gone — this guard needs a new anchor"
     declared = set()
     for name in ("migrate_cmds.py", "cli_shared.py"):
