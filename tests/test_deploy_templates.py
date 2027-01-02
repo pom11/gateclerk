@@ -778,3 +778,29 @@ def test_operator_deploy_files_are_gitignored() -> None:
         f"ignore rule(s) now hide tracked template(s): {shadowed} — "
         "these are what an operator copies from, and `git add` refusing them breaks a new host"
     )
+
+
+def test_the_env_example_names_every_rung_the_code_reads() -> None:
+    """F-16: "these are the EXACT env rungs the code reads" is a claim — this is the check.
+
+    It used to list two of the six: the per-host password and the ingest bearer. An
+    installer on a Linux host whose ISAPI user is not the default had no documented way to
+    say so, because the rungs for it (`GATECLERK_<HOST>_USER`, and the global pair) exist
+    in `config.env_var_names` and simply were not in the file. Deriving the names from the
+    code here means a rung can no longer ship undocumented: add one and this goes red.
+    """
+    from gateclerk.config import env_var_names
+    from gateclerk.credentials import CREDENTIALS_FILE_ENV, INGEST_TOKEN_ENV_PREFIX
+
+    text = (DEPLOY / "gateclerk.env.example").read_text(encoding="utf-8")
+    per_host_user, per_host_password, global_user, global_password = env_var_names("192.0.2.10")
+    required = [
+        per_host_user,
+        per_host_password,
+        global_user,
+        global_password,
+        CREDENTIALS_FILE_ENV,
+        INGEST_TOKEN_ENV_PREFIX,
+    ]
+    missing = [name for name in required if name not in text]
+    assert not missing, f"env rungs the code reads but the example omits: {missing}"
