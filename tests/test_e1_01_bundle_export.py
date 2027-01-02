@@ -794,3 +794,23 @@ def test_diff_side_would_hash_bundle_lines_identically(tmp_path: Path) -> None:
 def test_export_requires_the_injected_clock(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="injected clock"):
         export_bundle(tmp_path / "b", client=make_client(seeded_device()), clock=None)  # type: ignore[arg-type]
+
+
+def test_the_migration_doc_promises_no_pin_carry_flag() -> None:
+    """F-21: a doc must not advertise a PIN-carry switch that no code implements.
+
+    The design doc used to name `--carry-pins` in four places, including inside the
+    bundle-layout block an operator reads mid-migration. No such flag has ever existed:
+    `password` is in the frozen volatile strip list, so the read path removes it before
+    anything else can see it, and no apply mode can put it back. The law now points at
+    the code that enforces it instead of at a flag.
+    """
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    doc = (root / "docs" / "internal" / "ENROLLMENT-MIGRATION.md").read_text(encoding="utf-8")
+    assert "--carry-pins" not in doc, "a flag nobody implemented is back in the runbook"
+    assert "VOLATILE_FIELDS" in doc, "the law must name what enforces it"
+    source = (root / "src" / "gateclerk" / "migrate_cmds.py").read_text(encoding="utf-8")
+    assert "--carry-pins" not in source, "the doc and the CLI disagree again"
+    assert "--carry-templates" in source, "the one carry switch that does ship"

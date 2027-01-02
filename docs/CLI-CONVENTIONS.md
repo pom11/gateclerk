@@ -84,7 +84,7 @@ and the proposed classes are recorded here merged where they coincide.
 | code | class | what it means |
 |------|-------|---------------|
 | 0 | ok | everything worked |
-| 1 | generic error | unexpected failure. **Currently never returned**: every path is classified, and an unclassified exception is allowed to crash with a traceback rather than be laundered into a number an operator would read as expected-and-branchable |
+| 1 | generic error | the command ran and did not finish cleanly, in one of two shapes. **Deliberate** on the four write-path commands: `migrate diff` and `migrate apply` (dry run) return it for "writes pending", `migrate apply --apply` for "the run stopped part-way", `migrate undo` and `users import` for "some records did not land" — a wrapper that reads `1` as a crash there is wrong. On every other command it is an unclassified exception — a bug: the traceback is the signal, and no error class was matched |
 | 2 | usage / config / credential / bad input | you have not told the CLI how to reach the thing, or what you told it is unusable |
 | 3 | terminal auth | 401, circuit opened to avoid an account lockout. A human must verify the credential (`gateclerk creds test`) |
 | 4 | device / protocol | the box answered and was not usable, or the host name never resolved |

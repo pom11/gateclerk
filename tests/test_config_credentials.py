@@ -212,6 +212,39 @@ def test_bad_config_says_what_is_wrong(toml: bytes, needle: str) -> None:
 @pytest.mark.parametrize(
     ("toml", "needle"),
     [
+        (b'[[site]]\nname = "s"\n', "missing required key 'host'"),
+        (b'[[site]]\nname = "s"\nhost = "h"\ntimeout = 5\n', "unknown key"),
+        (b'[[site]]\nname = "s"\nhost = 8\n', "host must be a string"),
+    ],
+)
+def test_a_block_refusal_names_the_file_it_was_read_from(
+    tmp_path: Path, toml: bytes, needle: str
+) -> None:
+    """F-15: a block refusal must name WHICH FILE, not just which key.
+
+    A host with one sites.toml per project directory gets the same three words for every
+    file on the machine, so "which one is broken" is unanswered. `load_sites` knows the
+    path it read, and every block-level refusal is re-raised with it.
+    """
+    bad = tmp_path / "sites-b.toml"
+    bad.write_bytes(toml)
+    with pytest.raises(ConfigError) as exc:
+        load_sites(bad)
+    message = str(exc.value)
+    assert needle in message, message
+    assert bad.name in message, f"{bad.name} missing from the refusal: {message}"
+
+
+def test_a_bytes_origin_is_named_too() -> None:
+    """The same rule for the no-file callers: `parse_sites` names whatever origin it got."""
+    with pytest.raises(ConfigError) as exc:
+        parse_sites(b'[[site]]\nname = "s"\n', origin="service-render")
+    assert "service-render" in str(exc.value)
+
+
+@pytest.mark.parametrize(
+    ("toml", "needle"),
+    [
         (b'[[site]]\nname = "s"\nhost = "h"\nport = 0\n', "port 0 out of range"),
         (b'[[site]]\nname = "s"\nhost = "h"\nport = 70000\n', "port 70000 out of range"),
         (b'[[site]]\nname = "s"\nhost = "h"\ntimeout_s = 0\n', "timeout_s"),

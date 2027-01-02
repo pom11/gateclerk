@@ -534,6 +534,54 @@ def test_conventions_doc_pii_law_is_the_export_law_not_the_inverted_one() -> Non
     assert "`export scans`" in text, "the law must name its sanctioned route"
 
 
+def test_conventions_doc_exit_1_names_the_commands_that_return_it() -> None:
+    """F-41: the canonical exit-code table may not say `1` is never returned.
+
+    Four commands return it on purpose (`migrate diff`, `migrate apply`, `migrate undo`,
+    `users import`), and the wrapper author who consults THIS file rather than the README
+    is the one who branches on "1 means a crash" and re-runs a half-finished migration
+    believing nothing was written. The row must name the commands, and the README must
+    agree with it instead of flagging it as out of date.
+    """
+    text = (ROOT / "docs" / "CLI-CONVENTIONS.md").read_text(encoding="utf-8")
+    assert "**Currently never returned**" not in text, "the stale exit-1 law is back"
+    row = next(line for line in text.splitlines() if line.startswith("| 1 |"))
+    for verb in ("migrate diff", "migrate apply", "migrate undo", "users import"):
+        assert f"`{verb}`" in row, f"exit 1 row does not name {verb}: {row}"
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "which is out of date against the above" not in readme, (
+        "the README is back to pointing at a stale table instead of agreeing with it"
+    )
+
+
+def test_the_migration_docs_cli_block_names_only_flags_that_exist() -> None:
+    """F-22: the surface spec in the migration design doc must stay typeable.
+
+    The design doc's own command block is what an operator copies. It carried
+    ``--target T`` for the two write commands for as long as they have shipped under
+    ``--site`` / ``--host``, so every copy of it exited 2. The flags an operator may type
+    are declared in ``migrate_cmds.py`` and ``cli_shared.py``; anything else in that block
+    is a flag nobody implemented.
+    """
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    doc = (root / "docs" / "internal" / "ENROLLMENT-MIGRATION.md").read_text(encoding="utf-8")
+    blocks = [b for b in re.findall(r"```[^\n]*\n(.*?)```", doc, re.S) if "gateclerk migrate" in b]
+    assert blocks, "the design doc's command blocks are gone — this guard needs a new anchor"
+    declared = set()
+    for name in ("migrate_cmds.py", "cli_shared.py"):
+        source = (root / "src" / "gateclerk" / name).read_text(encoding="utf-8")
+        declared.update(re.findall(r"(--[a-z][a-z0-9-]*)", source))
+    typed: set[str] = set()
+    for block in blocks:
+        for line in block.splitlines():
+            typed.update(re.findall(r"(--[a-z][a-z0-9-]*)", line))
+    unknown = sorted(flag for flag in typed if flag not in declared)
+    assert not unknown, f"undocumented-as-shipped flag(s) in the design block: {unknown}"
+
+
 def test_module_docstring_is_the_vocabulary_source_the_tests_read() -> None:
     """The module's own docstring must name every verb in `VERBS`.
 

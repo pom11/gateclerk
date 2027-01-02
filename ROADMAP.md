@@ -27,14 +27,14 @@ design end-to-end to the orchestrator (docs/internal/ENROLLMENT-MIGRATION.md).
 Board truth: `hermes kanban --board gateclerk list`. Design: docs/internal/ENROLLMENT-MIGRATION.md
 (DAG E1-01..07 there). Users+cards port; faces report-only until R1 confirmed BOTH
 ends on bench; fingerprints never portable; PINs never persisted.
-- [ ] E1-01 bundle + export (users/cards, hashes, PII hygiene, fail-closed reads)
-- [ ] E1-03 capability probe + staleness gate (parallel root)
-- [ ] E1-02 diff engine (+freshness contract, conflict classes) ← 01
-- [ ] E1-04 write foundation (endpoint-confirmation capture FIRST, journal, users
+- [x] E1-01 bundle + export (users/cards, hashes, PII hygiene, fail-closed reads)
+- [x] E1-03 capability probe + staleness gate (parallel root)
+- [x] E1-02 diff engine (+freshness contract, conflict classes) ← 01
+- [x] E1-04 write foundation (endpoint-confirmation capture FIRST, journal, users
       phase, verify) ← 02,03
-- [ ] E1-05 cards phase + undo (restore-before-delete) ← 04
-- [ ] E1-07 `gateclerk migrate` CLI wiring ← 05
-- [ ] E1-06 faces (R1: confirm FDSearch export + picture-import endpoints on bench A;
+- [x] E1-05 cards phase + undo (restore-before-delete) ← 04
+- [x] E1-07 `gateclerk migrate` CLI wiring ← 05
+- [x] E1-06 faces (R1: confirm FDSearch export + picture-import endpoints on bench A;
       additive, ships report-only until then) ← 04
 
 Hard rules for E1 (full list §0 of the design): writes ONLY on bench A after its

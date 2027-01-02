@@ -363,8 +363,8 @@ applies and it waits out the device's own unlock time; there is nothing to `ack`
 read it as one: `migrate diff` and `migrate apply` (dry run) mean "changes pending",
 `migrate apply` after a write means "the run stopped part-way", and `migrate undo` and
 `users import` use it the same way. Canonical:
-[docs/CLI-CONVENTIONS.md](docs/CLI-CONVENTIONS.md) — note that its exit-code table says
-`1` is never returned, which is out of date against the above.
+[docs/CLI-CONVENTIONS.md](docs/CLI-CONVENTIONS.md), whose exit-code table carries the same
+four names.
 
 ## Retention, update, removal
 

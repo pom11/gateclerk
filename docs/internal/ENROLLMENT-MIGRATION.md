@@ -25,7 +25,7 @@ that.
    (unchanged rule: flag > env > keychain). Bundles contain personal data → written
    0600 under a gitignored dir outside the repo (`~/gateclerk/bundles/<site>-<host>/`),
    never committed, never printed in full. **Unlock PINs never touch a bundle file at
-   all** (§2): `--carry-pins` transfers in-memory within one live run, or not at all.
+   all** (§2), and no flag transfers one: PINs are read, written and discarded nowhere.
 5. **Device abuse budget** (OBSERVED.md): one long-lived `IsapiClient` per phase,
    ~190 authed requests per client lifetime (digest = up to 2 requests per authed
    call at worst; nonce-per-request mode) → budget math in §5, re-bootstrap before
@@ -97,7 +97,7 @@ bundles/<site>-<host>/
                     # exported_at UTC (injected clock), counts, per-person hash,
                     # capability matrix (§3), volatile-field list (frozen here)
   people.jsonl      # normalized UserInfo records, one per line. `password` NEVER
-                    # written — not even with --carry-pins (see below)
+                    # written — and no mode of apply carries a PIN to the target (see below)
   cards.jsonl       # normalized CardInfo records (employeeNo, cardNo)
   faces/<employeeNo>.b64       # FDSearch `modelData` = the face TEMPLATE (base64 as
                                # the device gave it; opaque bytes, never parsed)
@@ -114,11 +114,13 @@ bundles/<site>-<host>/
   **including `name`, `Valid`, `RightPlan`, `doorRight`** — is hashed verbatim. The
   same normalization function runs on both sides (bundle and live-target read); it
   lives in one module so the two sides cannot drift.
-- **PINs (`password`) never enter a bundle in any mode, encrypted or not.** If the
-  operator passes `--carry-pins`, the value is read from source and written to target
-  in-memory inside ONE live apply (source read happens again in-run); a dry-run or a
-  from-bundle apply CANNOT carry pins. Rationale: bundles are long-lived PII files on
-  a developer laptop; an unlock PIN there is a standing secret leak.
+- **PINs (`password`) never enter a bundle in any mode, encrypted or not, and never
+  reach the target either.** There is no carry switch of any kind: `password` is in the
+  frozen volatile strip list (`gateclerk.migrate_bundle.VOLATILE_FIELDS`), so it is
+  removed at read time and no flag, apply mode or journal can put it back. The target's
+  PINs stay the target's own — an operator sets them there. Rationale: bundles are
+  long-lived PII files on a developer laptop, and a migrated unlock PIN would be a
+  standing secret leak plus a device whose PIN is now shared with a laptop.
 - **Content hash** = sha256 over canonical JSON (sorted keys, UTF-8, numbers
   normalized) of the record with ONLY the manifest's volatile set stripped. Diff (§4)
   and verify (§6) compare hashes computed by the same function over live reads.
@@ -142,7 +144,7 @@ bundles/<site>-<host>/
 
 ## 3. Capability probe (gate for every export AND apply)
 
-`gateclerk migrate probe --site S [--device H]` → matrix persisted in bundles and
+`gateclerk migrate probe --site S [--host H]` → matrix persisted in bundles and
 required on apply targets:
 - identity (model, fw, serial prefix);
 - endpoint availability matrix (§1, computed per device — **notSupport is a
@@ -162,7 +164,7 @@ required on apply targets:
 
 ## 4. Diff / dry-run (the default mode of `apply`) — with a FRESHNESS CONTRACT
 
-`gateclerk migrate diff --bundle B --target S`; `apply` = diff + gated write.
+`gateclerk migrate diff --bundle B --site S`; `apply` = diff + gated write.
 
 - Target state is READ FRESH at diff time (never a cached/bundled target view).
 - Classification per `employeeNo` (opaque-match, §1):
@@ -204,8 +206,9 @@ required on apply targets:
 > with `mode:"delete"` and the employee list in the WRONG slot deleted EVERY
 > user.** See §5b rule D-WIPE before any delete code is written.
 
-`apply --bundle B --target T --apply` (without `--apply`: dry-run only — the writing
-flag must be explicit).
+`apply --bundle B --site T --apply` (without `--apply`: dry-run only — the writing
+flag must be explicit). The target is named like every other command's device:
+`--site NAME` from sites.toml, or `--host HOST` (with `--port`) for a one-off.
 
 **Step 0 — endpoint confirmation (a MERGE GATE, not a runtime hope).** Before any
 code containing a write verb merges: every write verb's exact endpoint+shape is
@@ -243,7 +246,7 @@ REPORT-ONLY. This step is E1-04's first deliverable.
    (the ≤40 figure was invented; it is now derived, not asserted);
    **write-field set ≠ bundle record**: SetUp bodies carry ONLY the writable
    allow-list (employeeNo, name, userType, Valid, — door fields only per §1a — cards
-   via CardInfo, password only live with --carry-pins). Device-generated/read-only
+   via CardInfo; `password` is never in the set — stripped at read time). Device-generated/read-only
    keys (`photoURL`/`faceURL`, `gender`, `localUIRight`, counters, `numOf*`) are
    NEVER echoed back: a read-shape echo risks 400 badJsonContent or silent partial
    merges on unrecorded per-field semantics (R2). The allow-list is frozen from the
@@ -344,8 +347,8 @@ classification/verdict, journal path, bundle hashes, hashes/counts only).
 ```
 gateclerk migrate probe  --site S                      # capability matrix -> bundles/probes/
 gateclerk migrate export --site S [--out DIR]          # snapshot bundle (read-only)
-gateclerk migrate diff   --bundle B --target T         # classification table, no writes
-gateclerk migrate apply  --bundle B --target T [--apply] [--on-conflict=skip|overwrite|abort]
+gateclerk migrate diff   --bundle B --site T           # classification table, no writes
+gateclerk migrate apply  --bundle B --site T [--apply] [--on-conflict=skip|overwrite|abort]
 gateclerk migrate undo   --journal J                   # restore/remove only per §5a
 ```
 
