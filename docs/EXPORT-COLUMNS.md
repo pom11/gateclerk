@@ -15,8 +15,10 @@ Single source of truth: `src/gateclerk/export_cli.py` (`SCAN_EXPORT_COLUMNS`,
   `cardNo` / `card_no` / `name` from the `raw` JSON object (and from `--format jsonl`
   lines) so exports can be shared for diagnostics without personal identifiers.
 - **Configuration inventory (`gateclerk export config`) exports reference names only,
-  never secret values.** Unknown keys at top level, in `[[site]]`, or in `[[site.sink]]`
-  are dropped and counted in the `dropped_keys` audit line on `stderr`.
+  never secret values.** Unknown keys at top level or in `[[site.sink]]` are dropped and
+  counted in the `dropped_keys` audit line on `stderr`. An unknown key inside a `[[site]]`
+  block is different: it is REFUSED with the loader's own `unknown key(s)` error (F-14),
+  because the inventory only ever describes a file the agent would actually start on.
 
 ---
 
@@ -66,14 +68,20 @@ Single source of truth: `src/gateclerk/export_cli.py` (`SCAN_EXPORT_COLUMNS`,
 
 ---
 
-## 2. `gateclerk export config` (`CONFIG_EXPORT_COLUMNS` — 24 columns)
+## 2. `gateclerk export config` (`CONFIG_EXPORT_COLUMNS` — 21 columns)
 
 Fixed allowlist order:
-`site`, `enabled`, `state_dir`, `db_path`, `db_warn_bytes`, `host`, `port`,
-`isapi_user`, `device_code`, `serial`, `iana_tz`, `device_tz`, `timeout_s`,
+`site`, `db_path`, `db_warn_bytes`, `host`, `port`,
+`isapi_user`, `device_code`, `iana_tz`, `device_tz`, `timeout_s`,
 `page_delay_ms`, `cadence_s`, `overlap_s`, `push_dead_letter_after_s`,
 `device_cred_keychain_service`, `device_cred_env_var`, `device_cred_ref`,
 `push_target`, `ingest_token_keychain_service`, `ingest_token_env_var`, `sinks`.
+
+Every key-driven column names a key the loader accepts: `ALLOWED_SITE_KEYS` **is**
+`SiteConfig._KNOWN_KEYS` (by identity), so a key the loader refuses (`enabled`,
+`state_dir`, `serial`, `serial_no`, `serials`, a plaintext `password`, …) is neither a
+column nor tolerated — a `[[site]]` block carrying one is refused with the loader's own
+`unknown key(s)` error, at the inventory step instead of at first `agent run`.
 
 ---
 
