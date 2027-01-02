@@ -1,6 +1,13 @@
 # GC-P18 — Bench terminal: real `doctor` and one read-only poll cycle
 
-BOARD: gateclerk   DEPENDS ON: GC-P17   GATED: operator-session   COVERS: G3 / —
+BOARD: gateclerk   DEPENDS ON: —   GATED: operator-session   COVERS: G3 / —
+
+> **No parent, no container.** GC-P17 was this card's only parent and is retired: the
+> container surface went at `1b976ce` ("remove the container files and scrub local paths
+> before the public flip"). This card consumes none of it — the bench cycle runs the
+> shipped `doctor --probe` and `agent run --once` against a wired bench terminal — so the
+> retired edge is dropped instead of holding a live card behind a deleted surface. The
+> VERIFY block names the real preconditions.
 
 ## WHY
 
@@ -20,6 +27,11 @@ uv run --frozen gateclerk agent run --help
 Both must exit 0. The operator must have a bench `sites.toml` and a bench state directory;
 the card uses `<BENCH_SITE>`, `<BENCH_CONFIG>` and `<BENCH_STATE>` placeholders. No LAN
 address, host name or credential is written into this card or the evidence file.
+
+This card has no card-level precondition any more: what it really needs is those two
+commands exiting 0, a bench terminal wired to the machine, and an operator present to run
+them. If the bench terminal is not wired, stop with `LEFT: bench terminal unavailable` and
+commit no log.
 
 ## FILES
 

@@ -1,6 +1,12 @@
 # GC-P21 — Alerts proven on the demo device: push failure, device offline, clock skew
 
-BOARD: gateclerk   DEPENDS ON: GC-P04, GC-P08, GC-P17   GATED: no   COVERS: G3 / —
+BOARD: gateclerk   DEPENDS ON: GC-P04, GC-P08   GATED: no   COVERS: G3 / —
+
+> **The container parent is gone.** GC-P17 was a third parent until its container proof was
+> retired at `1b976ce` ("remove the container files and scrub local paths before the public
+> flip"). What this card consumes is shipped, present-day surface only — the repo's demo
+> device and the GC-P04/GC-P08 code — so the retired edge is dropped and the two real
+> parents stand. The VERIFY block names them.
 
 ## WHY
 
@@ -19,6 +25,10 @@ uv run --frozen gateclerk demo device --help
 
 Both commands must pass/exit 0. The demo device is `gateclerk.demo_device.DemoDevice`
 (loopback, synthetic fixtures, `Demo*` identities).
+
+Stop-check: the only card-preconditions left are shipped code — the `clock_skew` field
+GC-P04 added and the permanent-4xx handling GC-P08 added. If either is missing from this
+tree, stop: a missing parent is a re-scope, never a skip.
 
 ## FILES
 
