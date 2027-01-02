@@ -3,9 +3,10 @@
 Verifies:
 1. `sites.toml` projected to CSV and JSONL with the exact `CONFIG_EXPORT_COLUMNS` allowlist.
 2. NEVER secrets: a fixture `sites.toml` carrying userinfo credentials in
-   `host`/`push_target`/sink `url`, a query-string token, a sink `token` line, and
-   secret-shaped strings stuffed into `token_env`/`token_keychain` never leaks a single
-   secret byte to stdout, stderr, or `--output` file.
+   `host`/`push_target`/sink `url`, a query-string token, a credential-carrying
+   `headers` table, and secret-shaped strings stuffed into `token_env`/
+   `token_keychain` never leak a single secret byte to stdout, stderr, or
+   `--output` file.
 3. Reference names (`device_cred_keychain_service`, `device_cred_env_var`,
    `device_cred_ref`, `ingest_token_keychain_service`, `ingest_token_env_var`, and sink
    `token_env`/`token_keychain`) DO appear in the output.
@@ -16,6 +17,10 @@ Verifies:
 6. F-14: a `[[site]]` block carrying a key the loader refuses is refused by the export
    with the loader's own unknown-key error, and `ALLOWED_SITE_KEYS` is the loader's
    vocabulary (`SiteConfig._KNOWN_KEYS`), pinned by guard.
+7. F-14 sibling: a `[[site.sink]]` block carrying a key the registry refuses — a key no
+   registered type reads, or one only a different type reads — is refused with the
+   loader's own per-type foreign-key error, `ALLOWED_SINK_KEYS` is derived from
+   `SINK_TYPES`, and a projected sink row carries no key outside that vocabulary.
 """
 
 from __future__ import annotations
@@ -30,7 +35,7 @@ import pytest
 from typer.testing import CliRunner
 
 from gateclerk import config as cfg
-from gateclerk import export_cli
+from gateclerk import export_cli, sinks
 from gateclerk.cli import CONFIG_ERROR_EXIT, app
 from gateclerk.exceptions import ConfigError
 from gateclerk.export_cli import CONFIG_EXPORT_COLUMNS
@@ -39,7 +44,6 @@ runner = CliRunner()
 
 PLANTED_SECRETS: tuple[str, ...] = (
     "fake-device-secret-9911",
-    "secret-bearer-token-8822",
     "fake-url-user-pass-7733",
     "secret-query-token-6644",
     "fake-sink-header-secret-5566",
@@ -47,11 +51,12 @@ PLANTED_SECRETS: tuple[str, ...] = (
     "Ab9Xz2Kp7Qm4Rt8Wn3Yj6Vc1Lf5Hg0Ds",
 )
 
-# Every KEY in this fixture is one `SiteConfig._KNOWN_KEYS` accepts (F-14: it used to
-# carry `enabled`, `serial`/`serials` and a plaintext `password` — keys the loader
-# refuses, which the export used to project or tolerate; it now refuses them). The dirt
-# here is all in VALUES on real keys — userinfo, query strings, secret-shaped "ref"
-# names — plus unknown keys inside sink tables (the sink drop-path, unchanged by F-14).
+# Every KEY in this fixture is one the loader and the sink registry accept (F-14 and
+# its sibling: it used to carry `enabled`, `serial`/`serials`, a plaintext `password`
+# and a sink `token` — keys refused by `SiteConfig.from_table` / `parse_site_sinks`,
+# which the export used to project or tolerate; it now refuses them). The dirt here
+# is all in VALUES on accepted keys — userinfo, query strings, secret-shaped "ref"
+# names, and the transport's reserved header name inside a valid `headers` table.
 DIRTY_SITES_TOML = """\
 top_secret_global = "fake-device-secret-9911"
 
@@ -77,7 +82,6 @@ type = "https"
 url = "https://ingest:***@ingest.example.invalid/v1/push?token=secret-query-token-6644#frag"
 token_env = "GATECLERK_INGEST_TOKEN_DEMO_A"
 token_keychain = "gateclerk-ingest-demo-a"
-token = "secret-bearer-token-8822"
 headers = { Authorization = "Bearer fake-sink-header-secret-5566" }
 
 [[site.sink]]
@@ -158,12 +162,11 @@ def test_csv_header_and_jsonl_columns_match_hard_allowlist(tmp_path: Path) -> No
 def test_dropped_keys_summary_counts_and_names_every_dropped_key(tmp_path: Path) -> None:
     raw = DIRTY_SITES_TOML.encode("utf-8")
     result = export_cli.project_sites_toml(raw, origin="sites.toml")
-    assert result.dropped_count == 10
+    assert result.dropped_count == 9
     assert set(result.dropped_keys) == {
         "top_secret_global",
         "site.host.userinfo",
         "sink.headers",
-        "sink.token",
         "sink.url.userinfo",
         "sink.url.query",
         "sink.token_env",
@@ -172,7 +175,7 @@ def test_dropped_keys_summary_counts_and_names_every_dropped_key(tmp_path: Path)
         "site.push_target.query",
     }
     summary = export_cli.format_dropped_keys_summary(result.dropped_keys)
-    assert summary.startswith("dropped_keys: 10 (")
+    assert summary.startswith("dropped_keys: 9 (")
     for secret in PLANTED_SECRETS:
         assert secret not in summary
 
@@ -211,7 +214,7 @@ def test_tty_refuses_without_output_and_output_writes_file_only(
     for secret in PLANTED_SECRETS:
         assert secret.encode("utf-8") not in raw_bytes
     assert "wrote 1 row(s)" in ok.output
-    assert "dropped_keys: 8" in ok.output
+    assert "dropped_keys: 7" in ok.output
 
 
 # ---------------------------------------------------------------------------
@@ -295,3 +298,134 @@ def test_config_export_columns_project_no_refused_key() -> None:
     }
     projected = set(CONFIG_EXPORT_COLUMNS) - derived
     assert projected <= cfg.SiteConfig._KNOWN_KEYS
+
+
+# ---------------------------------------------------------------------------
+# F-14 sibling: the export refuses sink keys the registry refuses (audit fix)
+# ---------------------------------------------------------------------------
+
+# One case per refused key: (sink type, one line with a valid key of that type, one
+# refused line). The first two refuse `enabled` — a key NO registered type reads, the
+# one the old private `ALLOWED_SINK_KEYS` used to tolerate. `token` is the shape the
+# dirty fixture used to carry. The last two are keys a DIFFERENT registered type
+# reads: `parse_site_sinks` refuses a block for those, so the export must not project
+# or tolerate them either.
+REFUSED_SINK_CASES: tuple[tuple[str, str, str], ...] = (
+    ("https", 'url = "https://ingest.example.invalid/v1/push"', "enabled = true"),
+    ("csv", 'path = "/srv/gateclerk/events.csv"', "enabled = true"),
+    ("https", 'url = "https://ingest.example.invalid/v1/push"', 'token = "***"'),
+    ("https", 'url = "https://ingest.example.invalid/v1/push"', "timeout_s = 30"),
+    ("mnotify", 'to = "alerts@example.invalid"', "accepts_roster = false"),
+)
+
+
+def _one_sink_toml(sink_type: str, valid_line: str, refused_line: str) -> str:
+    return (
+        "[[site]]\n"
+        'name = "demo-a"\n'
+        'host = "192.0.2.10"\n'
+        'iana_tz = "Europe/Bucharest"\n'
+        "\n"
+        "[[site.sink]]\n"
+        'name = "cloud"\n'
+        f'type = "{sink_type}"\n'
+        f"{valid_line}\n"
+        f"{refused_line}\n"
+    )
+
+
+@pytest.mark.parametrize(("sink_type", "valid_line", "refused_line"), REFUSED_SINK_CASES)
+def test_export_config_refuses_sink_keys_the_registry_refuses(
+    tmp_path: Path, sink_type: str, valid_line: str, refused_line: str
+) -> None:
+    """The operator learns a refused sink key at the inventory step, not at `agent run`."""
+    cfg_file = tmp_path / "sites.toml"
+    toml_text = _one_sink_toml(sink_type, valid_line, refused_line)
+    cfg_file.write_text(toml_text, encoding="utf-8")
+
+    # The loader's own refusal, derived from the loader itself — never a re-typed
+    # string. Asserted at the exception layer: the console renders the literal
+    # `[[site.sink]]` of these messages as (stripped) markup on BOTH refusal paths.
+    table = tomllib.loads(toml_text)["site"][0]["sink"][0]
+    with pytest.raises(ConfigError) as loader_exc:
+        sinks.parse_site_sinks([table], site="demo-a")
+    with pytest.raises(ConfigError) as export_exc:
+        export_cli.export_config_file(config_path=cfg_file)
+    assert str(export_exc.value) == str(loader_exc.value)
+
+    # And the refusal reaches the operator through the CLI: exit 2, the refused key
+    # named in the message.
+    res = runner.invoke(app, ["export", "config", "--config", str(cfg_file)])
+    assert res.exit_code == CONFIG_ERROR_EXIT
+    assert "does not read" in res.output
+    assert f"['{refused_line.split(' =')[0]}']" in res.output
+
+
+def test_allowed_sink_keys_are_registry_derived() -> None:
+    """Guard (F-14 sibling): the export's sink vocabulary was a drifted private COPY.
+
+    It carried `enabled`, a key no registered `SinkType` reads. The set is now
+    DERIVED from the registry; this recomputes the union from the registry too, so a
+    re-introduced private literal that drifts either way — and `enabled` itself — are
+    refused.
+    """
+    derived = {"name", "type"}
+    for entry in sinks.SINK_TYPES.values():
+        derived |= set(entry.keys)
+    assert frozenset(derived) == export_cli.ALLOWED_SINK_KEYS
+    assert "enabled" not in export_cli.ALLOWED_SINK_KEYS
+
+
+ALL_TYPES_SINKS_TOML = """\
+[[site]]
+name = "demo-a"
+host = "192.0.2.10"
+iana_tz = "Europe/Bucharest"
+
+[[site.sink]]
+name = "cloud"
+type = "https"
+url = "https://ingest.example.invalid/v1/push"
+token_env = "GATECLERK_INGEST_TOKEN_DEMO_A"
+token_keychain = "gateclerk-ingest-demo-a"
+headers = { X-Trace = "on" }
+accepts_roster = false
+
+[[site.sink]]
+name = "daily_csv"
+type = "csv"
+path = "/srv/gateclerk/events.csv"
+rotation = "daily"
+accepts_roster = true
+
+[[site.sink]]
+name = "monthly_jsonl"
+type = "jsonl"
+path = "/srv/gateclerk/events.jsonl"
+rotation = "monthly"
+
+[[site.sink]]
+name = "alerts"
+type = "mnotify"
+to = "alerts@example.invalid"
+timeout_s = 300
+"""
+
+
+def test_projected_sink_rows_carry_no_refused_key() -> None:
+    """Guard (F-14 sibling): a key the registry refuses must not be a projected field.
+
+    Every registered type projects its own keys with nothing dropped; the union of
+    what rows carry must sit inside the derived vocabulary — a re-introduced
+    `enabled` field would leave this set on every sink row.
+    """
+    result = export_cli.project_sites_toml(
+        ALL_TYPES_SINKS_TOML.encode("utf-8"), origin="sites.toml"
+    )
+    assert result.dropped_keys == ()
+    sink_keys: set[str] = set()
+    for row in result.rows:
+        for sink_row in row["sinks"]:
+            sink_keys |= set(sink_row)
+    assert sink_keys <= export_cli.ALLOWED_SINK_KEYS
+    assert "enabled" not in sink_keys
