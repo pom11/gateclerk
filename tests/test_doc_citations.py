@@ -204,6 +204,19 @@ def test_decision_notes_name_symbols_not_line_numbers() -> None:
         "the state-root note lost the third condition: a flat store wins over a stale "
         "per-site directory, and an operator who reads only the note guesses it backwards"
     )
+    assert "no backlog yet" in state_root_note, (
+        "the state-root note lost the sink carve-out: `sink list|remove` report no rows "
+        "when the store is absent, they do not exit 2"
+    )
+    assert "build_site_agent" in state_root_note, (
+        "the state-root note lost the writer carve-out: `agent run` creates the store "
+        "by design, so the refuse law cannot cover the whole roster"
+    )
+    assert "Each of those commands" not in state_root_note, (
+        "the whole-roster refuse law is back: it was false for 3 of the 8 commands it "
+        "named, and it teaches an operator to trust a typo'd --state-root to refuse "
+        "loudly on a surface that answers 'nothing there'"
+    )
 
 
 def test_the_probe_records_sit_where_the_citations_say_they_do() -> None:

@@ -68,6 +68,11 @@ runner = CliRunner()
 #: base_urls the CLI asked for, reset by the `device` fixture; read via `served_urls`.
 _BASE_URLS: list[str] = []
 
+#: read_timeout values the CLI asked each client to carry — the seam F-11's
+#: precedence test reads: what a `[[site]]` block's `timeout_s` and a `--timeout`
+#: flag actually resolve to at construction, not what the signature declares.
+_READ_TIMEOUTS: list[Any] = []
+
 
 def fixture_text(name: str, *, directory: Path = RECORDED) -> str:
     return (directory / name).read_text(encoding="utf-8")
@@ -135,11 +140,13 @@ def device(monkeypatch: pytest.MonkeyPatch) -> FakeDevice:
 
     def factory(base_url: str, user: str, password: str, **kw: Any) -> IsapiClient:
         _BASE_URLS.append(base_url)
+        _READ_TIMEOUTS.append(kw.get("read_timeout"))
         return real(base_url, user, password, transport=d.transport, sleep=lambda _s: None)
 
     from gateclerk import cli_shared
 
     _BASE_URLS.clear()
+    _READ_TIMEOUTS.clear()
     monkeypatch.setattr(cli_shared, "IsapiClient", factory)
     from gateclerk.capabilities import capability_cache
 
@@ -802,6 +809,45 @@ def test_events_site_label_comes_from_the_site_name(device: FakeDevice, tmp_path
     )
 
 
+def test_site_timeout_s_moves_the_read_client_and_the_flag_wins(
+    device: FakeDevice, tmp_path: Path
+) -> None:
+    """F-11: `timeout_s = 60` in the block used to move the agent and the doctor only.
+
+    The assertion is on the `read_timeout` each client was CONSTRUCTED with (the
+    `_READ_TIMEOUTS` seam), not on the signature: the pre-change code declared a
+    30.0 flag default and no block value ever reached the client, which this
+    pins in both directions — the block's 60 now travels, and a typed
+    `--timeout 5` still outranks it.
+    """
+    sites = tmp_path / "sites.toml"
+    sites.write_text(
+        '[[site]]\nname = "north-gate"\nhost = "192.0.2.10"\ntimeout_s = 60\n',
+        encoding="utf-8",
+    )
+    base = [
+        "users",
+        "list",
+        "--site",
+        "north-gate",
+        "--config",
+        str(sites),
+        "--user",
+        "admin",
+        "--password",
+        FAKE_PW,
+    ]
+    code, out = run(base)
+    assert code == 0, out
+    assert _READ_TIMEOUTS and set(_READ_TIMEOUTS) == {60.0}, (
+        "the block's timeout_s must reach every client the command builds"
+    )
+    _READ_TIMEOUTS.clear()
+    code, out = run([*base, "--timeout", "5"])
+    assert code == 0, out
+    assert _READ_TIMEOUTS and set(_READ_TIMEOUTS) == {5.0}, "the typed flag outranks the block"
+
+
 def test_events_table_shows_utc_and_device_local_side_by_side(device: FakeDevice) -> None:
     """Card: 'payroll people ask which one is this' — both stamps, one row."""
     code, out = run(events_args())
@@ -1344,7 +1390,7 @@ def test_command_help_documents_its_flags_and_exits_zero(argv: list[str]) -> Non
     # substring of a rendered "default: 80". F-13: an absent --port is None at the
     # flag — 80 is resolved for --host one-offs inside config.site_from_args.
     assert declared_param(cmd, "--port").default is None
-    assert declared_param(cmd, "--timeout").default == 30.0
+    assert declared_param(cmd, "--timeout").default is None
 
 
 def test_events_help_names_the_window_flags_and_every_format() -> None:

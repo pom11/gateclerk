@@ -161,7 +161,12 @@ def test_device_info_help_shows_the_credential_flags() -> None:
     # 80 for a --host one-off is resolved in config, not rendered as a flag default.
     assert "--port" in cleaned
     assert "default: 80" not in cleaned, "--port must not advertise 80 as its default"
-    assert "default: 30.0" in cleaned, "read timeout default is 30s"
+    assert "--timeout" in cleaned
+    assert "default: 30.0" not in cleaned, (
+        "--timeout absent must stay absent (None); the site block's timeout_s wins, "
+        "and the 30s floor is config's default for the block, not the flag's"
+    )
+    assert "timeout stays 10s" in cleaned, "help states the connect timeout is untouched"
 
 
 def test_site_flag_resolves_host_from_sites_toml(

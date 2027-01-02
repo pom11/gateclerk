@@ -31,7 +31,10 @@
 
 ### Consistency Across `ack`, `deadletter`, `sink`, `status` and `export`
 1. **`agent run`, `agent ack`, `agent deadletter list|remove|replay|probe`, and `sink list|remove`**:
-   all call `agent_cli.resolve_db_path(site, state_root)` / `agent_cli.resolve_state_root(site, state_root)` (`agent_cmds.py`, `sink_cmds.py`), so changing the resolver once keeps every reader aligned with the writer and needs no caller edits. Each of those commands also checks the path before opening it and exits 2 with "no store at …" rather than creating one.
+   all call `agent_cli.resolve_db_path(site, state_root)` / `agent_cli.resolve_state_root(site, state_root)` (`agent_cmds.py`, `sink_cmds.py`), so changing the resolver once keeps every reader aligned with the writer and needs no caller edits. What happens when the resolved path is NOT there, though, is not one law — it is three deliberate shapes, and an operator who assumes the refuse law everywhere will trust a typo'd `--state-root` to fail loudly on a surface that instead answers "nothing there":
+   - **`agent run`** is the writer and CREATES the store. `agent_cli.build_site_agent` makes the state dir when missing: `Restart=always` means "starts on a fresh box" is a normal case, and sqlite cannot create a file in a directory that is not there.
+   - **`agent ack` and `agent deadletter list|remove|replay|probe`** — the five readers in `agent_cmds.py` — check the path before opening it and exit 2 (`CONFIG_ERROR_EXIT`) with "no store at …" rather than fabricating an empty store to read answers from.
+   - **`sink list|remove`** treat a missing store as data, not an error: `sink_cmds._sink_store` returns no connection and the listing says "no backlog yet", because `sink list` is also the command an operator runs before the first tick.
 2. **`gateclerk status`**: `status_cli.collect_site_status` derives `db_path` and `state_dir` through the same two functions, so `status`, `health/agent.json`, `agent.pid` and `status/device-probe.json` all come from the same per-site directory.
 3. **`gateclerk export scans`**: `export_cli` resolves its scan store through `agent_cli.resolve_db_path` too — the one export that preserves undelivered punches before an uninstall has to find the store the unit wrote, on the layout the unit was rendered with.
 
