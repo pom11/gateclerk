@@ -181,6 +181,31 @@ def test_every_cited_doc_directory_exists() -> None:
     assert not dead, f"cited doc directory(ies) do not exist ({len(dead)}): {dead[:30]}"
 
 
+def test_decision_notes_name_symbols_not_line_numbers() -> None:
+    """A decision note outlives the code it cites; a line number does not.
+
+    The `--state-root` decision note carried eight ``path.py:NNN`` anchors and every one of
+    them had drifted — a reader following ``agent_cli.py:1048`` landed in an unrelated
+    function, and the rule it stated described the two-arm resolver while the shipped one
+    has three conditions. So: no line-number anchor in a decision note, and the state-root
+    note in particular must state all three conditions of the resolver it documents.
+    """
+    anchors: list[str] = []
+    for note in sorted((REPO_ROOT / "docs").glob("DECISION-*.md")):
+        for lineno, line in enumerate(_read(note).splitlines(), start=1):
+            if re.search(r"\.py:\d+", line):
+                anchors.append(f"{note.relative_to(REPO_ROOT)}:{lineno}")
+    assert not anchors, f"line-number anchor(s) in a decision note: {anchors}"
+
+    state_root_note = (REPO_ROOT / "docs" / "DECISION-STATE-ROOT-DB-PATH.md").read_text(
+        encoding="utf-8"
+    )
+    assert "(root / db_path).exists()" in state_root_note, (
+        "the state-root note lost the third condition: a flat store wins over a stale "
+        "per-site directory, and an operator who reads only the note guesses it backwards"
+    )
+
+
 def test_the_probe_records_sit_where_the_citations_say_they_do() -> None:
     """Pin the two probe records, so moving one is a deliberate act, not a surprise.
 
