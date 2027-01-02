@@ -523,7 +523,7 @@ device truth: docs/internal/OBSERVED.md.)
   concurrency cap (it claimed p1-02 the moment a slot freed).
 
 ### 2026-10-15 late — research folded in (second probe round)
-- The two research briefs (docs/references/) corrected three of my own claims, each
+- The two research briefs (docs/internal/references/) corrected three of my own claims, each
   re-verified against the live device before writing: **AcsEventTotalNum** is the real
   count endpoint (works, totalNum=30 — we'd probed a wrong path name); **port 8000 is
   the SDK protocol port, not HTTPS**; **minor 38 = fingerprint, not card** (card pass

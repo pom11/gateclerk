@@ -76,6 +76,14 @@ CITED_DOC_RE = re.compile(
 # A ``path:168-169`` suffix is part of the citation, not part of the filename.
 _LINE_SUFFIX_RE = re.compile(r":\d+(?:[-,]\d+)*$")
 
+# The same citation in DIRECTORY form — a trailing slash and no extension. The regex
+# above cannot see it (it demands an extension), which is how the research-brief
+# directory (``docs/<old-name>/``) survived its own move under ``docs/internal/``:
+# nothing in the suite was looking at that shape. So the shape gets its own assertion
+# below — and note the placeholder spelling: a literal dead path in THIS file would be
+# caught by the guard it defines, which is the proof the guard reads its own file.
+CITED_DOC_DIR_RE = re.compile(r"\bdocs/(?P<tail>[A-Za-z0-9_.\-/@]+/)")
+
 # Sketch markers: a token carrying one is a plan for a file, not a pointer to one.
 _SKETCH_CHARS = frozenset("*<>${}")
 
@@ -141,6 +149,36 @@ def test_every_cited_doc_path_exists() -> None:
             if not (REPO_ROOT / cited).is_file():
                 dead.append(f"{rel}:{lineno}: {cited}")
     assert not dead, f"cited doc path(s) do not exist ({len(dead)}): {dead[:30]}"
+
+
+def _live_doc_directories(text: str) -> list[tuple[int, str]]:
+    """Citations of a ``docs/`` DIRECTORY, as (lineno, path-with-trailing-slash)."""
+    found: list[tuple[int, str]] = []
+    for match in CITED_DOC_DIR_RE.finditer(text):
+        raw = f"docs/{match['tail']}"
+        if _SKETCH_CHARS & set(raw):
+            continue
+        if _attributed_to_foreign_repo(text, match.start(), match.end()):
+            continue
+        found.append((_line_of(text, match.start()), raw))
+    return found
+
+
+def test_every_cited_doc_directory_exists() -> None:
+    """A directory citation is a citation: it must name a directory that is there.
+
+    The file-form assertion above needs an extension and so cannot see a directory
+    citation (``docs/<name>/``). That blind spot is how the research-brief directory
+    stayed cited from the design entry point at its pre-move path, long after it had
+    moved under ``docs/internal/``.
+    """
+    dead: list[str] = []
+    for path in _tracked_files():
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        for lineno, cited in _live_doc_directories(_read(path)):
+            if not (REPO_ROOT / cited).is_dir():
+                dead.append(f"{rel}:{lineno}: {cited}")
+    assert not dead, f"cited doc directory(ies) do not exist ({len(dead)}): {dead[:30]}"
 
 
 def test_the_probe_records_sit_where_the_citations_say_they_do() -> None:

@@ -322,7 +322,7 @@ def test_absent_and_blank_attendance_status_collapse_to_none(value: str | None) 
 
 def test_undefined_attendance_status_is_kept_as_the_device_said_it() -> None:
     """Other firmware families return the literal string `undefined` where site-a omits
-    the key (docs/references §4). It is not a direction and we do not erase it."""
+    the key (docs/internal/references §4). It is not a direction and we do not erase it."""
     record = EventRecord(site=SITE, device_serial=DEVICE_SERIAL, attendance_status="undefined")
     assert record.attendance_status == "undefined"
     assert record.direction is Direction.UNKNOWN

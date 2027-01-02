@@ -13,7 +13,7 @@ P2 (site agent) is a sketch only, kept to keep P1's seams honest — not schedul
 DS-K1T341AMF-S, 2026-10-15: capabilities, paging quirks, the time-offset bug, the
 major=3 noise stream, `attendanceStatus` = null). Where this doc and OBSERVED.md
 disagree, OBSERVED.md wins — it was read off the box. Deep background research
-(with source citations, marked VERIFIED/INFERRED): `docs/references/`.
+(with source citations, marked VERIFIED/INFERRED): `docs/internal/references/`.
 
 ## Constraints / invariants
 
