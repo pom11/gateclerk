@@ -66,16 +66,18 @@ agent and is allowed only after §9(a) preconditions are complete (BC row, enrol
 Mac `site-b` block removed) and as part of §9(b). It does not need the Mac unit stopped,
 because the two agents poll different devices.
 
-### 1b. Alpine / musl container — sibling card, not this doc
+### 1b. Alpine / musl container — removed from this tree
 
-Production is most likely Alpine in a Docker container (§11). The image is owned by the
-**CONTAINER-ALPINE** sibling card, now merged (PR #93): `deploy/Dockerfile`,
-`deploy/compose.yaml`, `deploy/CONTAINER.md` and `deploy/container_healthcheck.sh` are the
-container install (the compose project is named `gateclerk`, so the running container is
-`gateclerk-site-a-1`). Inside a container there is no systemd unit and no
-`LoadCredential=`; use the environment rungs in §2 and §3. Keep the same
-one-site/one-store/one-push-target rule. The container equivalents in §9 and §10 were
-re-checked against the merged `deploy/compose.yaml` and `deploy/CONTAINER.md`.
+Production was long expected to be Alpine in a Docker container (§11), and the
+**CONTAINER-ALPINE** sibling card's image build file, compose file, container
+guide and container healthcheck used to live under `deploy/` as that install.
+All of them were deleted at `1b976ce` ("remove the container files and scrub
+local paths before the public flip"): no container manifest exists in this
+tree, so this runbook documents the systemd path (§1a) and the launchd example
+only, and anything container-shaped needs a new card with a surface that
+exists. A container has no systemd unit and no `LoadCredential=`; the
+environment rungs in §2 and §3, and the one-site/one-store/one-push-target
+rule, are what that shape would have had to respect.
 
 ### 1c. Homebrew — operator-gated by the public flip
 
@@ -269,9 +271,8 @@ accepted quirk. `device_code` is the BC device code when it differs from the ser
 
 The alert sink is still **one stderr line** first. Under the systemd unit that line lands
 in journald next to systemd's own output (`src/gateclerk/agent_alert.py:156-171`,
-`deploy/gateclerk-agent@.service:151-153`, `deploy/README.md:118-130`); in the container it
-is the compose service log (`deploy/README.md:201-203`). That line is the evidence of
-record. micro-notify is an **additional** page, never a replacement for it.
+`deploy/gateclerk-agent@.service:151-153`, `deploy/README.md:118-130`). That line is the
+evidence of record. micro-notify is an **additional** page, never a replacement for it.
 
 A site may declare ONE alert route in the same typed-sink vocabulary as the push sinks:
 
@@ -329,7 +330,8 @@ items stay placeholders; no real mailbox, token, host or tenant value is recorde
   park key, timestamp)`, logged next to mnotify's mail `requestId`. Resend only
   operator-manually after checking the mnotify audit JSONL `[OPERATOR-ONLY]`.
 - **Q6 image.** SAME IMAGE (contract §5 default): mnotify inside the gateclerk image at
-  `/opt/mnotify/bin`, no sidecar (matches the #93 container install doc at `deploy/CONTAINER.md`).
+  `/opt/mnotify/bin`, no sidecar (as the #93 container install doc specified; that file
+  was one of the four removed at `1b976ce`, §1b).
 - **Q7 secrets.** Operator provisions on the prod host: `/etc/mnotify/config.toml` mode
   0600; one file per account under `/run/secrets/mnotify` (root-owned 0444; read-only
   mount accepted). `MICRO_NOTIFY_CONFIG` / `MICRO_NOTIFY_SECRETS=file` /
@@ -344,11 +346,12 @@ items stay placeholders; no real mailbox, token, host or tenant value is recorde
   around the exec. Locking only the counter write is too late (micro-notify
   `docs/SERVICE-INTEGRATION.md` §6 at `afeab10`). Production satisfies this structurally:
   one agent per site plus one dedicated per-site mnotify volume/`state_dir`
-  (`deploy/CONTAINER.md`), and #94's sink serialises in-process (single worker + lock,
+  (the per-site volume layout the removed container guide specified), and #94's sink
+  serialises in-process (single worker + lock,
   `src/gateclerk/agent_mnotify.py:168-169`). Any future deployment that shares a
   `state_dir` must use the same `flock` around the exec.
 - **Q9 audit.** `/var/lib/mnotify/audit/sent.jsonl` on the per-site mnotify volume
-  (already in `deploy/CONTAINER.md`); metadata-only, no bodies. The subject carries site
+  (volume layout per the removed container guide); metadata-only, no bodies. The subject carries site
   + device serial and no PII, so verbatim recording is acceptable. Rotation/shipping =
   operator, alongside the volume backup `[OPERATOR-ONLY]`.
 - **Q10 daily cap.** `limits.daily_max` stays at the default 200 (expected volume is far
@@ -468,20 +471,11 @@ journalctl -u gateclerk-agent@site-a -f
   --config /etc/gateclerk/sites.toml --state-root /var/lib/gateclerk/site-a --site site-a
 ```
 
-Container (container install, deploy/compose.yaml; verified against the merged file):
-
-```bash
-docker compose -f deploy/compose.yaml up -d site-a
-docker compose -f deploy/compose.yaml logs -f site-a
-docker inspect --format '{{.State.Health.Status}}' gateclerk-site-a-1
-docker compose -f deploy/compose.yaml exec site-a gateclerk status \
-  --config /etc/gateclerk/sites.toml --state-root /var/lib/gateclerk/site-a --site site-a
-```
-
 Source for the systemd start: `deploy/README.md:198-203`. `status` reads the store and
 cached health only; it never contacts the device or the ingest
-(`src/gateclerk/status_cli.py:10-26`). In the container, the healthcheck reports `healthy`
-only after a completed pass (`deploy/CONTAINER.md`).
+(`src/gateclerk/status_cli.py:10-26`). The container block that used to sit here ran
+against the compose file deleted at `1b976ce` (§1b); the systemd commands above are the
+only start path this runbook states.
 
 **(c) [OPERATOR-ONLY] Give the old unit one final ok tick, then stop the Mac unit.** Each
 `agent run` tick polls, stores and then pushes at the end of the same cycle
@@ -559,14 +553,9 @@ Systemd:
 sudo systemctl disable --now gateclerk-agent@site-a
 ```
 
-Container (container install, deploy/compose.yaml; verified against the merged file):
-
-```bash
-# `stop` preserves the container and its named volume. Do not use `down -v`.
-docker compose -f deploy/compose.yaml stop site-a
-docker compose -f deploy/compose.yaml ps
-docker inspect --format '{{.State.Health.Status}}' gateclerk-site-a-1
-```
+The container stop block that used to sit here ran against the compose file deleted at
+`1b976ce` (§1b); for the surface this tree ships, the `disable --now` above is the
+whole stop.
 
 **2. Bring the Mac unit back.**
 
@@ -610,7 +599,8 @@ decision.
 ### Answered by the operator (recorded here)
 
 - Production OS is **Linux**, most likely **Alpine in a Docker container** (lightweight).
-  The **CONTAINER-ALPINE** card owns the image; this doc does not define it.
+  The **CONTAINER-ALPINE** card owned the image; its files were later removed
+  (`1b976ce`, §1b), so no container surface is defined or runnable from this tree.
 - The production machine reaches devices **by IP**. There are no mDNS or discovery
   assumptions; hosts come from `sites.toml` (`src/gateclerk/config.py:213-215`).
 

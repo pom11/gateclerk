@@ -2,6 +2,14 @@
 
 BOARD: gateclerk   DEPENDS ON: —   GATED: no   COVERS: GC-15 / —
 
+> **RETIRED — do not run this card.** The container deploy path was removed at `1b976ce`
+> ("remove the container files and scrub local paths before the public flip"): the image
+> build file, the compose file, the container guide and the container healthcheck all went
+> in that one commit, and the change this card had landed into them went with them.
+> Nothing below can be executed against this tree, so the steps are kept only as the
+> record of what the fail-closed container healthcheck used to prove. Anything
+> container-shaped needs a new card with a surface that exists.
+
 ## WHY
 
 The image pre-creates state directories only for `site-a site-b`; the documented third site
