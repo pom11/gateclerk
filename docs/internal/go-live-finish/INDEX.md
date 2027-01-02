@@ -49,7 +49,7 @@ spelling it.
 | GC-P16c | TTL cleanup for enrollment bundles and run journals | 1 | GC-P16b | no | OK (child) |
 | GC-P17 | Linux container: agent against the demo device, push to a local sink | 2 (G3) | GC-P01, GC-P02, GC-P03, GC-P04, GC-P05, GC-P06, GC-P07, GC-P08, GC-P09, GC-P10, GC-P11, GC-P12, GC-P13, GC-P14, GC-P15, GC-P16a, GC-P16b, GC-P16c | no | OK |
 | GC-P18 | Bench terminal: real `doctor` and one read-only poll cycle | 2 (G3) | GC-P17 | operator-session | OK |
-| GC-P19 | Production install per site and enrollment import | 2 (G3/operator) | GC-P17, GC-P18, GC-P21 | operator | OK |
+| GC-P19 | Production install per site and enrollment import | 2 (G3/operator) | GC-P18, GC-P21 | operator | OK |
 | GC-P20 | Read-only report: pushed events that were not granted punches | 1 | GC-P16a, GC-P12 | no | OK |
 | GC-P21 | Alerts proven on the demo device: push failure, offline, clock skew | 2 (G3) | GC-P04, GC-P08, GC-P17 | no | OK |
 | MN-P01 | Linux secret backend (file / env) for container alerts | 1 | — | no | DISCARD |
