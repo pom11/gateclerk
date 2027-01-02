@@ -2,9 +2,10 @@
 #
 # This is micro-notify's config, not gateclerk's. It carries no secret values: the
 # certificate/secret/webhook material lives in MICRO_NOTIFY_SECRETS_DIR as one file
-# per account. The image runs mnotify from a separate venv, as uid 10001, with a
-# read-only root filesystem; [paths] below therefore point at the named volume that
-# compose mounts at /var/lib/mnotify.
+# per account. Nothing in this repo creates the [paths] location: /var/lib/mnotify is
+# state the operator provisions on the host for the agent that runs this config — one
+# state_dir per site agent, never shared between them (mnotify's daily counter is an
+# unlocked read-modify-write, so a shared state_dir loses increments).
 #
 # Replace the GUIDs and the sender before use. Keep sender/allowlist consistent with
 # the operator's tenant; the empty allowlist is not a working alert setup (mnotify

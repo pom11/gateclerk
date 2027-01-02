@@ -78,8 +78,11 @@ def _one_line(text: object) -> str:
 def _restart_hint(alert: Alert) -> str:
     """Tell a human which service to restart, and that a restart is operator-only.
 
-    Production is the Alpine container (CONTAINER-ALPINE), where there is no systemd at
-    all, so the hint names both supported shapes instead of assuming one init system. A
+    Production is the per-site systemd unit rendered from
+    ``deploy/gateclerk-agent@.service`` — the container image and compose file that used
+    to sit beside it were removed at 1b976ce and nothing in ``deploy/`` replaced them.
+    The hint still names a compose service too, so an operator running a site under a
+    self-provisioned compose project gets a name for the service they actually run. A
     restart alone does NOT clear a terminal-401 park (the park is disk state, P2-05's
     lockout invariant); the hint therefore names both the service and the ack command.
     """
