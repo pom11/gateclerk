@@ -8,6 +8,6 @@ Two things every module in this package must respect:
   * timestamps are payroll data — never discard the device's raw time string.
 """
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 
 __all__ = ["__version__"]
