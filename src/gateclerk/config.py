@@ -1049,7 +1049,14 @@ def parse_sites(
     for block in blocks:
         if not isinstance(block, Mapping):
             raise ConfigError(f"{origin}: a [[site]] entry is not a table")
-        site = SiteConfig.from_table(block, surface=surface)
+        # Every block-level refusal is re-raised WITH THIS FILE'S NAME. The refusals inside
+        # `from_table` describe a key ("host must be a string"), which is only half an
+        # answer on a host that keeps a sites.toml per project directory: two files, one
+        # bad block, and the operator has no way to tell which file to open.
+        try:
+            site = SiteConfig.from_table(block, surface=surface)
+        except ConfigError as exc:
+            raise ConfigError(f"{origin}: {exc}") from None
         if site.name in sites:
             raise ConfigError(f"{origin}: duplicate site name {site.name!r}")
         sites[site.name] = site
